@@ -37,11 +37,11 @@ median of 3–5 runs; the frame budget at 60 Hz is 16.7 ms):
 
 | ROM                                   | binjgb, Chromium | mGBA, Chromium | binjgb, Node | mGBA, Node |
 | ------------------------------------- | ---------------: | -------------: | -----------: | ---------: |
-| Porklike (GB Studio game, DMG)        |   0.292 ms (57×) | 0.608 ms (28×) |     0.274 ms |   0.565 ms |
-| blargg cpu_instrs (CPU-bound, CGB)    |   0.441 ms (38×) | 0.933 ms (18×) |     0.416 ms |   0.877 ms |
-| dmg-acid2 (PPU test, DMG)             |   0.269 ms (62×) | 0.518 ms (32×) |     0.228 ms |   0.510 ms |
-| cgb-acid2 (PPU test, CGB)             |   0.269 ms (62×) | 0.512 ms (33×) |     0.233 ms |   0.504 ms |
-| Test ROM (tight loop, constant audio) |   0.292 ms (57×) | 0.711 ms (24×) |     0.260 ms |   0.739 ms |
+| Porklike (GB Studio game, DMG)        |   0.292 ms (57×) | 0.608 ms (28×) |     0.259 ms |   0.574 ms |
+| blargg cpu_instrs (CPU-bound, CGB)    |   0.441 ms (38×) | 0.933 ms (18×) |     0.421 ms |   0.891 ms |
+| dmg-acid2 (PPU test, DMG)             |   0.269 ms (62×) | 0.518 ms (32×) |     0.226 ms |   0.508 ms |
+| cgb-acid2 (PPU test, CGB)             |   0.269 ms (62×) | 0.512 ms (33×) |     0.225 ms |   0.512 ms |
+| Test ROM (tight loop, constant audio) |   0.292 ms (57×) | 0.711 ms (24×) |     0.275 ms |   0.749 ms |
 
 On a phone with a 4× slower CPU (Lighthouse's mobile assumption; an
 estimate, not measured), the worst case would be about 1.8 ms (binjgb) and
