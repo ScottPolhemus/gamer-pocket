@@ -11,7 +11,7 @@ import {
 import styles from './Menu.module.css'
 
 export function SettingsMenu() {
-  const { color, screenFilter, frameBlending, core } = useSettings()
+  const { color, screenFilter, frameBlending, core, rumble } = useSettings()
 
   return (
     <div className={styles.group}>
@@ -63,7 +63,7 @@ export function SettingsMenu() {
       <select
         className={styles.select}
         aria-label="Core"
-        title="Emulator core for new games (saved games resume on the core that saved them). The printer, tilt and camera need SameBoy."
+        title="Emulator core for new games (saved games resume on the core that saved them). The printer, tilt and camera need SameBoy; rumble needs SameBoy or mGBA."
         value={core}
         onChange={(event) => {
           settingsStore.update({ core: event.target.value as CoreId })
@@ -74,6 +74,18 @@ export function SettingsMenu() {
             {label} core
           </option>
         ))}
+      </select>
+      <select
+        className={styles.select}
+        aria-label="Rumble"
+        title="Games with a rumble cartridge shake your gamepad, or your phone."
+        value={rumble ? 'on' : 'off'}
+        onChange={(event) => {
+          settingsStore.update({ rumble: event.target.value === 'on' })
+        }}
+      >
+        <option value="on">Rumble on</option>
+        <option value="off">Rumble off</option>
       </select>
     </div>
   )

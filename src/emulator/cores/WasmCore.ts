@@ -44,6 +44,8 @@ interface CoreExports {
   gp_print_margins?(): number
   /** SameBoy: frame blending (see native/sameboy_wrapper.c). 0 on success. */
   gp_set_frame_blending?(enabled: number): number
+  /** SameBoy and mGBA: the rumble motor's strength over the last frame. */
+  gp_rumble?(): number
 }
 
 export interface WasmCoreOptions {
@@ -192,6 +194,10 @@ export class WasmCore implements EmulatorCore {
 
   setAccelerometer(x: number, y: number): void {
     this.wasm.gp_set_accelerometer?.(x, y)
+  }
+
+  rumble(): number {
+    return this.rom && this.wasm.gp_rumble ? this.wasm.gp_rumble() : 0
   }
 
   setCameraImage(pixels: Uint8Array | null): void {

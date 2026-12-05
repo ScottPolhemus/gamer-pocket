@@ -24,6 +24,8 @@ battery saves and an automatic save state whenever you pause or leave the page.
   - the **Game Boy Camera** sees the front or back camera
   - the **Game Boy Printer** is always connected: printouts are kept on the
     device, to share, save or delete
+- **Rumble** cartridges (MBC5 + Rumble: Pokémon Pinball, Perfect Dark, ...)
+  shake the gamepad, or the phone itself (SameBoy and mGBA cores)
 - Three emulator cores, selectable in Settings:
   [SameBoy](https://sameboy.github.io) (default),
   [binjgb](https://github.com/binji/binjgb) and [mGBA](https://mgba.io)
@@ -47,6 +49,17 @@ whichever core is selected; the printer is only available on SameBoy.
   them. Because the printer is always on the link port, games see it as a
   link partner. (It's connected when a game first uses the link port, so
   games that never do run at full speed.)
+
+### Rumble
+
+Games with a rumble motor in the cartridge vibrate every connected gamepad
+that supports it (the Gamepad API's dual-rumble effect, in Chromium-based
+browsers and Safari), at the strength the game runs the motor. With no such
+gamepad, the device vibrates instead where the browser allows it (Android);
+its motor can't vary its strength, so weaker rumbles are shorter pulses. The
+motor stops whenever the game is paused or hidden. Settings turns rumble off.
+The binjgb core doesn't emulate the motor, so rumble needs SameBoy (the
+default) or mGBA.
 
 ### Keyboard
 

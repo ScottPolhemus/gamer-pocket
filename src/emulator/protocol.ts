@@ -63,6 +63,8 @@ export type WorkerEvent =
   | { type: 'saveRam'; data: Uint8Array<ArrayBuffer> }
   | { type: 'crash'; message: string }
   | { type: 'print'; strip: PrintedStrip }
+  /** The rumble motor's strength changed (see EmulatorCore.rumble). */
+  | { type: 'rumble'; strength: number }
 
 export type ToWorker =
   | {

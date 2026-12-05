@@ -16,12 +16,13 @@
  *   The only core wired to the device's sensors (the Game Boy Camera and
  *   MBC7 accelerometer cartridges) and to the Game Boy Printer.
  * - binjgb: the smallest and fastest; suits embeds where size matters most.
+ *   The only core without rumble.
  * - mGBA: kept for its Game Boy Advance core, should the app support GBA.
  */
 export const CORES = [
-  { id: 'sameboy', label: 'SameBoy', accessories: true },
-  { id: 'binjgb', label: 'binjgb', accessories: false },
-  { id: 'mgba', label: 'mGBA', accessories: false },
+  { id: 'sameboy', label: 'SameBoy', accessories: true, rumble: true },
+  { id: 'binjgb', label: 'binjgb', accessories: false, rumble: false },
+  { id: 'mgba', label: 'mGBA', accessories: false, rumble: true },
 ] as const
 export type CoreId = (typeof CORES)[number]['id']
 export const DEFAULT_CORE: CoreId = 'sameboy'
@@ -35,6 +36,11 @@ export const ACCESSORY_CORE: CoreId = 'sameboy'
 
 export function supportsAccessories(id: CoreId): boolean {
   return CORES.some((core) => core.id === id && core.accessories)
+}
+
+/** Whether the core drives the motor of rumble cartridges (MBC5 + RUMBLE). */
+export function supportsRumble(id: CoreId): boolean {
+  return CORES.some((core) => core.id === id && core.rumble)
 }
 
 export const SCREEN_WIDTH = 160
@@ -129,6 +135,12 @@ export interface EmulatorCore {
    * port) since the previous call. Empty for cores without accessories.
    */
   takePrints(): PrintedStrip[]
+  /**
+   * How hard a rumble cartridge's motor ran over the last video frame, from
+   * 0 (off) to 1 (on throughout); games vary the strength by pulsing it.
+   * Always 0 for other cartridges and for cores without rumble.
+   */
+  rumble(): number
 
   /** Size of battery-backed cartridge RAM, or 0 if the cartridge has none. */
   readonly saveRamSize: number

@@ -75,9 +75,16 @@ export interface SensorDriver {
   activate(sensor: CartridgeSensor | null): void
 }
 
+/** Shakes the player's hands when a rumble cartridge runs its motor. */
+export interface RumbleDriver {
+  /** From 0 (stopped) to 1 (full strength). */
+  set(strength: number): void
+}
+
 export interface PlayerControllerOptions {
   emulator: EmulatorDriver
   sensors?: SensorDriver
+  rumble?: RumbleDriver
   library: GameLibrary
   /** Remembers the last game played. Defaults to localStorage. */
   storage?: Storage
@@ -166,6 +173,9 @@ export class PlayerController {
     this.emulator.setEventHandlers({
       onSaveRam: (data) => {
         this.handleSaveRam(data)
+      },
+      onRumble: (strength) => {
+        options.rumble?.set(strength)
       },
       onPrint: (strip) => {
         // Printing belongs to the live session (the selected game).
