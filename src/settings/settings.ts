@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from 'react'
 
+import { DEFAULT_CORE, isCoreId, type CoreId } from '../emulator/types.ts'
+
 export const THEME_COLORS = [
   { label: 'Purple', value: 'rebeccapurple' },
   { label: 'Pink', value: 'deeppink' },
@@ -25,12 +27,15 @@ export interface Settings {
   color: ThemeColor
   screenFilter: ScreenFilter
   muted: boolean
+  /** The emulator core new games start on. */
+  core: CoreId
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   color: 'rebeccapurple',
   screenFilter: 'lcd',
   muted: false,
+  core: DEFAULT_CORE,
 }
 
 const STORAGE_KEY = 'gamer-pocket:settings'
@@ -47,6 +52,7 @@ function parse(raw: string | null): Settings {
       settings.screenFilter = stored.screenFilter as ScreenFilter
     }
     if (typeof stored.muted === 'boolean') settings.muted = stored.muted
+    if (isCoreId(stored.core)) settings.core = stored.core
   } catch {
     // Fall back to defaults.
   }

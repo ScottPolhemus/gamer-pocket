@@ -1,9 +1,20 @@
-import type { CoreFactory } from '../types.ts'
-import { BinjgbCore } from '../binjgb/BinjgbCore.ts'
-import binjgbWasmUrl from '../binjgb/binjgb.wasm?url'
+import { WasmCore } from '../cores/WasmCore.ts'
+import type { CoreId, EmulatorCore } from '../types.ts'
 
-/** The emulator core used by the app. Swap this to try a different core. */
-export const createCore: CoreFactory = async ({ sampleRate }) => {
-  const module = await WebAssembly.compileStreaming(fetch(binjgbWasmUrl))
-  return BinjgbCore.create(module, { sampleRate })
+/**
+ * Where each core's module lives. Each is fetched (and cached by the service
+ * worker) only when first used.
+ */
+const CORE_URLS: Record<CoreId, () => Promise<string>> = {
+  binjgb: async () => (await import('../cores/binjgb.wasm?url')).default,
+  mgba: async () => (await import('../cores/mgba.wasm?url')).default,
+}
+
+export async function createCore(
+  id: CoreId,
+  { sampleRate }: { sampleRate: number },
+): Promise<EmulatorCore> {
+  const url = await CORE_URLS[id]()
+  const module = await WebAssembly.compileStreaming(fetch(url))
+  return WasmCore.create(id, module, { sampleRate })
 }

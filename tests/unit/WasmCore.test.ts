@@ -1,0 +1,175 @@
+import { readFile } from 'node:fs/promises'
+import { beforeEach, describe, expect, it } from 'vitest'
+
+import { WasmCore } from '../../src/emulator/cores/WasmCore.ts'
+import { BUTTON_BITS, SCREEN_HEIGHT, SCREEN_WIDTH, type CoreId } from '../../src/emulator/types.ts'
+import { CARTRIDGE_MBC3_TIMER_RAM_BATTERY, makeTestRom } from '../fixtures/testRom.ts'
+
+async function compile(id: CoreId): Promise<WebAssembly.Module> {
+  const url = new URL(`../../src/emulator/cores/${id}.wasm`, import.meta.url)
+  return WebAssembly.compile(await readFile(url))
+}
+
+const CORES = [
+  { id: 'binjgb' as const, module: await compile('binjgb') },
+  { id: 'mgba' as const, module: await compile('mgba') },
+]
+const SAMPLE_RATE = 48000
+const FRAME_SECONDS = 70224 / 4194304
+
+/** The first pixel, rounded so palettes that differ slightly compare equal. */
+function firstPixel(core: WasmCore): number[] {
+  return Array.from(core.frameBuffer().subarray(0, 4), (x) => Math.round(x / 16) * 16)
+}
+
+function shade(value: number): number[] {
+  const rounded = Math.round(value / 16) * 16
+  return [rounded, rounded, rounded, 256]
+}
+
+describe.each(CORES)('WasmCore ($id)', ({ id, module }) => {
+  let core: WasmCore
+
+  beforeEach(async () => {
+    core = await WasmCore.create(id, module, { sampleRate: SAMPLE_RATE })
+    core.loadRom(makeTestRom())
+  })
+
+  it('runs in real time and produces video frames and audio', () => {
+    // Like hardware, the first frames after the LCD turns on are not shown.
+    core.advance(1)
+    core.takeAudio()
+
+    const frames = core.advance(1)
+    expect(frames).toBeGreaterThanOrEqual(59)
+    expect(frames).toBeLessThanOrEqual(60)
+    expect(core.frameBuffer()).toHaveLength(SCREEN_WIDTH * SCREEN_HEIGHT * 4)
+
+    const audio = core.takeAudio()
+    expect(audio.length / 2).toBeCloseTo(SAMPLE_RATE, -2)
+    // The test ROM plays a square wave, centred on zero (no DC offset).
+    const left = audio.filter((_, i) => i % 2 === 0)
+    const peakToPeak = Math.max(...left) - Math.min(...left)
+    const mean = left.reduce((sum, x) => sum + x, 0) / left.length
+    expect(peakToPeak).toBeGreaterThan(0.3)
+    expect(peakToPeak).toBeLessThanOrEqual(2)
+    expect(Math.abs(mean)).toBeLessThan(0.02)
+    expect(core.takeAudio()).toHaveLength(0)
+  })
+
+  it('applies joypad input', () => {
+    core.advance(FRAME_SECONDS * 3)
+    expect(firstPixel(core)).toEqual(shade(255))
+
+    core.setButtons(BUTTON_BITS.a)
+    core.advance(FRAME_SECONDS * 3)
+    expect(firstPixel(core)).toEqual(shade(170))
+
+    // The test ROM latches the last pressed buttons.
+    core.setButtons(0)
+    core.advance(FRAME_SECONDS * 3)
+    expect(firstPixel(core)).toEqual(shade(170))
+
+    core.setButtons(BUTTON_BITS.b)
+    core.advance(FRAME_SECONDS * 3)
+    expect(firstPixel(core)).toEqual(shade(85))
+  })
+
+  it('reports and round-trips battery RAM', () => {
+    expect(core.saveRamSize).toBe(8192)
+    core.setButtons(BUTTON_BITS.b)
+    core.advance(FRAME_SECONDS)
+    expect(core.consumeSaveRamDirty()).toBe(true)
+    expect(core.consumeSaveRamDirty()).toBe(false)
+
+    const sram = core.readSaveRam()
+    expect(sram[0]).toBe(0b10) // B
+
+    core.reset()
+    core.writeSaveRam(sram)
+    expect(core.readSaveRam()[0]).toBe(0b10)
+    core.advance(FRAME_SECONDS * 3)
+    expect(firstPixel(core)).toEqual(shade(85))
+  })
+
+  it('tolerates save files of the wrong size', () => {
+    core.writeSaveRam(new Uint8Array(8192 + 48).fill(7))
+    expect(core.readSaveRam()[8191]).toBe(7)
+    core.writeSaveRam(new Uint8Array([1, 2]))
+    const sram = core.readSaveRam()
+    expect(sram).toHaveLength(8192)
+    expect(Array.from(sram.subarray(0, 2))).toEqual([1, 2])
+  })
+
+  it('saves and restores state', () => {
+    core.setButtons(BUTTON_BITS.a)
+    core.advance(FRAME_SECONDS * 3)
+    core.setButtons(0)
+    const state = core.saveState()
+    const counter = core.readSaveRam()[1]
+
+    core.setButtons(BUTTON_BITS.b)
+    core.advance(0.5)
+    expect(firstPixel(core)).toEqual(shade(85))
+
+    core.loadState(state)
+    expect(core.readSaveRam()[1]).toBe(counter)
+    core.setButtons(0)
+    core.advance(FRAME_SECONDS * 2)
+    expect(firstPixel(core)).toEqual(shade(170))
+  })
+
+  it('rejects invalid state', () => {
+    expect(() => {
+      core.loadState(new Uint8Array(10))
+    }).toThrow(/incompatible/i)
+  })
+
+  it('rejects non-ROM data', () => {
+    expect(() => {
+      core.loadRom(new Uint8Array(16))
+    }).toThrow(/not a game boy rom/i)
+  })
+})
+
+describe('WasmCore (mgba) real-time clock', () => {
+  const mgba = CORES.find((c) => c.id === 'mgba')
+  if (!mgba) throw new Error('mGBA core missing')
+  const RAM_SIZE = 8192
+  const FOOTER_SIZE = 48
+
+  /** The RTC registers (seconds, minutes, hours, days) in a save's footer. */
+  function clock(sram: Uint8Array): number[] {
+    const view = new DataView(sram.buffer, sram.byteOffset + RAM_SIZE, FOOTER_SIZE)
+    return [0, 4, 8, 12].map((offset) => view.getUint32(offset, true))
+  }
+
+  it('follows wall-clock time and persists in battery saves', async () => {
+    let now = Date.UTC(2026, 0, 1)
+    const core = await WasmCore.create('mgba', mgba.module, {
+      sampleRate: SAMPLE_RATE,
+      now: () => now,
+    })
+    core.loadRom(makeTestRom(CARTRIDGE_MBC3_TIMER_RAM_BATTERY))
+    core.advance(0.1)
+
+    // Battery saves carry the VBA-M/mGBA RTC footer.
+    expect(core.saveRamSize).toBe(RAM_SIZE + FOOTER_SIZE)
+    const start = clock(core.readSaveRam())
+
+    // A day, an hour, a minute and a second pass while the game is closed.
+    const saved = core.readSaveRam()
+    now += ((24 + 1) * 3600 + 61) * 1000
+    core.loadRom(makeTestRom(CARTRIDGE_MBC3_TIMER_RAM_BATTERY))
+    core.writeSaveRam(saved)
+    core.advance(0.1)
+
+    const end = clock(core.readSaveRam())
+    expect(end).toEqual([
+      ((start[0] ?? 0) + 1) % 60,
+      ((start[1] ?? 0) + 1) % 60,
+      ((start[2] ?? 0) + 1) % 24,
+      (start[3] ?? 0) + 1,
+    ])
+  })
+})

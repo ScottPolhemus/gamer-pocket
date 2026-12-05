@@ -1,3 +1,5 @@
+import type { CoreId } from './types.ts'
+
 /**
  * Message protocol between the main thread (EmulatorHost) and the emulator
  * worker. Shared by both sides; must stay free of DOM-only types.
@@ -11,13 +13,15 @@ export interface InitParams {
 }
 
 export interface LoadParams {
+  /** The core to run the game on (loaded on first use). */
+  core: CoreId
   rom: Uint8Array<ArrayBuffer>
   saveRam?: Uint8Array<ArrayBuffer> | undefined
   state?: Uint8Array<ArrayBuffer> | undefined
 }
 
 export interface Snapshot {
-  coreId: string
+  coreId: CoreId
   state: Uint8Array<ArrayBuffer>
   /** PNG of the current screen. */
   screenshot: Blob
@@ -27,7 +31,7 @@ export interface Snapshot {
 export interface WorkerMethods {
   init(params: InitParams): Promise<void>
   /** Loads a ROM, then optional battery RAM and save state. Does not start running. */
-  load(params: LoadParams): { coreId: string; saveRamSize: number }
+  load(params: LoadParams): Promise<{ coreId: CoreId; saveRamSize: number }>
   /** Power-cycles the loaded ROM, then loads optional battery RAM. */
   reset(params: { saveRam?: Uint8Array<ArrayBuffer> | undefined }): void
   run(): void

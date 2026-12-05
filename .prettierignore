@@ -4,5 +4,6 @@ coverage
 playwright-report
 test-results
 native/binjgb
+native/mgba
 package-lock.json
 *.wasm

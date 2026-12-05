@@ -2,13 +2,25 @@
  * Core-agnostic emulator abstraction.
  *
  * Everything above this interface (worker host, player, UI) is independent of
- * the emulator implementation. To try another core (e.g. an mGBA or SameBoy
- * WebAssembly build), implement `EmulatorCore` and register it in
- * `worker/cores.ts`. Save states are tagged with `EmulatorCore.id` because
- * their format is core-specific; battery saves (SRAM) are portable.
+ * the emulator implementation. To add a core, implement `EmulatorCore`, add
+ * its id to `CORES` and register it in `worker/cores.ts`. Save states are
+ * tagged with `EmulatorCore.id` because their format is core-specific;
+ * battery saves (SRAM) are portable.
  *
  * Implementations must not depend on DOM APIs: they run inside a Worker.
  */
+
+/** The emulator cores the app ships, in menu order. */
+export const CORES = [
+  { id: 'binjgb', label: 'binjgb' },
+  { id: 'mgba', label: 'mGBA' },
+] as const
+export type CoreId = (typeof CORES)[number]['id']
+export const DEFAULT_CORE: CoreId = 'binjgb'
+
+export function isCoreId(value: unknown): value is CoreId {
+  return CORES.some((core) => core.id === value)
+}
 
 export const SCREEN_WIDTH = 160
 export const SCREEN_HEIGHT = 144
@@ -36,7 +48,7 @@ export function buttonsToMask(buttons: Iterable<ButtonName>): number {
 
 export interface EmulatorCore {
   /** Stable identifier for the core; used to tag core-specific save states. */
-  readonly id: string
+  readonly id: CoreId
   /** Output sample rate of `takeAudio()`, in Hz. */
   readonly sampleRate: number
 
@@ -75,5 +87,3 @@ export interface EmulatorCore {
   /** Throws if the state is invalid or from an incompatible core version. */
   loadState(state: Uint8Array): void
 }
-
-export type CoreFactory = (options: { sampleRate: number }) => Promise<EmulatorCore>

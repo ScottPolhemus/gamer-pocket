@@ -14,6 +14,8 @@ battery saves and an automatic save state whenever you pause or leave the page.
 - Multi-touch on-screen controls (slide between buttons, press diagonals),
   mouse, and keyboard
 - 11 colour themes (also used for the home-screen icon), optional LCD grid
+- Two emulator cores, [binjgb](https://github.com/binji/binjgb) (default) and
+  [mGBA](https://mgba.io), selectable in Settings
 - Works offline once loaded; installable to the home screen
 
 ### Keyboard
@@ -54,7 +56,7 @@ The e2e tests use a tiny test ROM generated in code
  ┌──────────────────────────────────────┐          ┌───────────────────────────┐
  │ React UI (src/ui)                    │          │ emulator.worker.ts        │
  │   ↕ useSyncExternalStore             │          │   frame loop (rAF)        │
- │ PlayerController (src/player)        │  RPC     │   EmulatorCore ◄─ BinjgbCore
+ │ PlayerController (src/player)        │  RPC     │   EmulatorCore ◄─ WasmCore
  │   state machine, library, lifecycle  ├─────────►│   OffscreenCanvas render  │
  │ EmulatorHost (src/emulator)          │          │   SRAM change detection   │
  │ GameInput (src/input)  ── buttons ──►│          └─────────────┬─────────────┘
@@ -68,8 +70,8 @@ The e2e tests use a tiny test ROM generated in code
   - `types.ts` defines **`EmulatorCore`**, the abstraction every core
     implements (load ROM, advance time, frame buffer, audio, buttons, battery
     RAM, save states). Nothing above it knows which emulator is in use.
-  - `binjgb/BinjgbCore.ts` is the implementation backed by
-    [binjgb](https://github.com/binji/binjgb).
+  - `cores/WasmCore.ts` implements it for both bundled cores, which are
+    compiled to WebAssembly with the same C API.
   - `worker/` runs the core off the main thread, rendering straight to an
     `OffscreenCanvas` and streaming audio straight to the worklet, so React
     renders and input handling never stall emulation.
@@ -83,33 +85,43 @@ The e2e tests use a tiny test ROM generated in code
 - **`src/ui/`**: React components; CSS Modules with theme colours derived via
   CSS relative colour syntax.
 
-### The emulator core
+### The emulator cores
 
-binjgb is a small, fast, cycle-accurate C emulator (MIT). Game Boy Color
-colours use its Gambatte/Gameboy-Online colour curve, matching the original app. It's vendored as a git
-submodule (`native/binjgb`, pinned) and compiled to a self-contained 92 KB
-WebAssembly module with **plain clang and no Emscripten**:
+Both cores are vendored as pinned git submodules and compiled to
+self-contained WebAssembly modules with **plain clang and no Emscripten**:
 
-- `native/gamer_pocket.c` is a small exported C API (`gp_*`) tailored to
-  `BinjgbCore`. For example, it drains audio into float32 on every call.
+| Core                                      | License | Module | Notes                                                                     |
+| ----------------------------------------- | ------- | ------ | ------------------------------------------------------------------------- |
+| [binjgb](https://github.com/binji/binjgb) | MIT     | 92 KB  | Default. Small and fast; Gambatte colour curve (matches the original app) |
+| [mGBA](https://mgba.io) (GB core only)    | MPL-2.0 | 229 KB | More accurate (esp. Game Boy Color); wall-clock real-time clock           |
+
+- `native/gamer_pocket.c` (binjgb) and `native/mgba_wrapper.c` (mGBA) export
+  the same small C API (`gp_*`) that `WasmCore` binds to. For example, they
+  drain audio into float32 on every call; mGBA's 131 kHz output goes through
+  its own windowed-sinc resampler.
 - `native/libc/` is a minimal freestanding libc (allocator, `memcpy` via
-  bulk-memory instructions, etc.).
-- The resulting `.wasm` has **no imports and no JS glue**, so it runs anywhere
-  (worker, worklet, Node) and loads with a plain `WebAssembly.instantiate`.
+  bulk-memory instructions, string functions, `sin`/`cos`, etc.).
+- The resulting `.wasm` files have **no imports and no JS glue**, so they run
+  anywhere (worker, worklet, Node) and load with a plain
+  `WebAssembly.instantiate`. Each is fetched only when first used.
 
-The built module is committed (`src/emulator/binjgb/binjgb.wasm`), so app
-development needs no C toolchain. To rebuild it (clang 18+ with `wasm-ld`):
+The built modules are committed (`src/emulator/cores/*.wasm`), so app
+development needs no C toolchain. To rebuild them (clang 18+ with `wasm-ld`):
 
 ```sh
-git submodule update --init native/binjgb
-npm run build:wasm
+git submodule update --init native/binjgb native/mgba
+npm run build:wasm            # or: npm run build:wasm -- mgba
 ```
 
-CI verifies the committed binary is reproducible from the pinned sources.
+CI verifies the committed binaries are reproducible from the pinned sources.
 
-To try a different core, implement `EmulatorCore` and return it from
-`src/emulator/worker/cores.ts`. Save states are tagged with the core's `id`
-(their format is core-specific); battery saves are portable.
+The Settings menu picks the core that new games start on. Save states are
+tagged with the core's `id` (their format is core-specific), so a saved game
+always resumes on the core that saved it. Battery saves are portable between
+cores and other emulators.
+
+To add a core, implement `EmulatorCore`, add it to `CORES` in
+`src/emulator/types.ts` and register it in `src/emulator/worker/cores.ts`.
 
 ### Storage
 
@@ -151,13 +163,19 @@ that path open:
 
 ## Known limitations
 
-- The MBC3 real-time clock (e.g. Pokémon Gold/Silver) follows emulated time,
-  not wall-clock time, and is only persisted in save states.
+- With binjgb, the MBC3 real-time clock (e.g. Pokémon Gold/Silver) follows
+  emulated time, not wall-clock time, and is only persisted in save states.
+  mGBA follows the wall clock and stores the clock in battery saves (the
+  48-byte footer shared with VBA-M and BGB).
 - binjgb describes its Game Boy Color support as "hacky-but-passable" (its DMG
   emulation is cycle-accurate). Super Game Boy borders aren't shown.
+- mGBA has no colour correction for Game Boy Color games here (colours are
+  raw RGB555), so they look more saturated than on binjgb.
 - Gamepads aren't supported yet.
 
 ## Credits
 
 - [binjgb](https://github.com/binji/binjgb) by Ben Smith (MIT)
+- [mGBA](https://mgba.io), Copyright © 2013–2026 Jeffrey Pfau (MPL-2.0; source in
+  `native/mgba`, unmodified, built by `native/build.sh`)
 - Icons from [Material Icons](https://fonts.google.com/icons) (Apache 2.0)

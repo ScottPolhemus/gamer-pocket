@@ -1,19 +1,20 @@
-import { expect, test } from '@playwright/test'
-
 import { makeTestRom } from '../fixtures/testRom.ts'
 import {
   addTestRom,
+  expect,
   expectShade,
   openApp,
   pressKey,
   screen,
+  screenShade,
   SHADES,
   startGame,
   tapScreen,
+  test,
 } from './helpers.ts'
 
-test.beforeEach(async ({ page }) => {
-  await openApp(page)
+test.beforeEach(async ({ page, core }) => {
+  await openApp(page, core)
 })
 
 test('plays a ROM with keyboard input', async ({ page }) => {
@@ -86,6 +87,38 @@ test('restores the paused game after a reload', async ({ page }) => {
   await tapScreen(page)
   await expect(screen(page)).toHaveAttribute('data-status', 'running')
   await expectShade(page, SHADES.darkGray)
+})
+
+test('saved games resume on the core that saved them', async ({ page, core }) => {
+  // The cores render the test ROM's light gray slightly differently.
+  const LIGHT_GRAY = { binjgb: 170, mgba: 173 }
+  const otherCore = core === 'binjgb' ? 'mgba' : 'binjgb'
+  const otherLabel = otherCore === 'mgba' ? 'mGBA core' : 'binjgb core'
+
+  await addTestRom(page)
+  await startGame(page)
+  await pressKey(page, 'KeyX')
+  await expect.poll(() => screenShade(page)).toBe(LIGHT_GRAY[core])
+
+  await tapScreen(page)
+  await page.getByRole('button', { name: 'Change ROM' }).click()
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('combobox', { name: 'Emulator' }).selectOption({ label: otherLabel })
+  await page.getByRole('button', { name: 'Back' }).click()
+  await page.getByRole('combobox', { name: 'Game' }).selectOption({ label: 'GPTEST' })
+
+  // Resuming restores the save state on its own core...
+  await page.getByRole('button', { name: 'Resume' }).click()
+  await expect(screen(page)).toHaveAttribute('data-status', 'running')
+  await expect.poll(() => screenShade(page)).toBe(LIGHT_GRAY[core])
+
+  // ...while starting afresh uses the selected core, with the battery save.
+  await tapScreen(page)
+  await page.getByRole('button', { name: 'Change ROM' }).click()
+  await page.getByRole('combobox', { name: 'Game' }).selectOption({ label: 'GPTEST' })
+  await page.getByRole('button', { name: 'Start' }).click()
+  await expect(screen(page)).toHaveAttribute('data-status', 'running')
+  await expect.poll(() => screenShade(page)).toBe(LIGHT_GRAY[otherCore])
 })
 
 test('saves automatically when the page is hidden', async ({ page }) => {

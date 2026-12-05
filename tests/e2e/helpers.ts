@@ -1,18 +1,29 @@
-import { expect, type Page } from '@playwright/test'
+import { test as base, expect, type Page } from '@playwright/test'
 
+import type { CoreId } from '../../src/emulator/types.ts'
 import { makeTestRom } from '../fixtures/testRom.ts'
+
+export interface CoreOptions {
+  /** The emulator core games start on (set per project in playwright.config.ts). */
+  core: CoreId
+}
+
+export const test = base.extend<CoreOptions>({
+  core: ['binjgb', { option: true }],
+})
+export { expect }
 
 /** Screen colours produced by the test ROM (see tests/fixtures/testRom.ts). */
 export const SHADES = { white: 255, lightGray: 170, darkGray: 85, black: 0 } as const
 
 /** Starts with a clean slate and no LCD grid, so screen colours are exact. */
-export async function openApp(page: Page): Promise<void> {
-  await page.addInitScript(() => {
+export async function openApp(page: Page, core: CoreId): Promise<void> {
+  await page.addInitScript((core) => {
     if (!sessionStorage.getItem('e2e-initialised')) {
       sessionStorage.setItem('e2e-initialised', '1')
-      localStorage.setItem('gamer-pocket:settings', JSON.stringify({ screenFilter: 'none' }))
+      localStorage.setItem('gamer-pocket:settings', JSON.stringify({ screenFilter: 'none', core }))
     }
-  })
+  }, core)
   await page.goto('/')
   await expect(page.getByRole('button', { name: 'Add ROM File' })).toBeVisible()
 }
@@ -60,8 +71,14 @@ export async function screenShade(page: Page): Promise<number> {
   }, png.toString('base64'))
 }
 
+/**
+ * Waits for the screen to show a shade. Cores differ slightly (mGBA's palette
+ * is RGB555, so its greys are 173 and 82), hence the tolerance.
+ */
 export async function expectShade(page: Page, shade: number): Promise<void> {
-  await expect.poll(() => screenShade(page), { timeout: 5000 }).toBe(shade)
+  await expect
+    .poll(async () => Math.abs((await screenShade(page)) - shade), { timeout: 5000 })
+    .toBeLessThanOrEqual(4)
 }
 
 /** Holds a key for a few frames. */

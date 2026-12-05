@@ -17,5 +17,11 @@ int fseek(FILE* f, long offset, int whence);
 long ftell(FILE* f);
 size_t fread(void* ptr, size_t size, size_t count, FILE* f);
 size_t fwrite(const void* ptr, size_t size, size_t count, FILE* f);
+#include <stdarg.h>
 int snprintf(char* buf, size_t size, const char* fmt, ...);
+int vsnprintf(char* buf, size_t size, const char* fmt, va_list args);
+#define vprintf(...) 0
+#define vfprintf(...) 0
+#define puts(...) 0
+#define fflush(...) 0
 #endif

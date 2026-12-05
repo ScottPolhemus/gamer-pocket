@@ -1,5 +1,6 @@
 import { InvalidRomError, sha256Hex } from '../emulator/cartridge.ts'
 import type { EmulatorHost } from '../emulator/EmulatorHost.ts'
+import { DEFAULT_CORE, isCoreId, type CoreId } from '../emulator/types.ts'
 import { BUILT_IN_GAMES, type CatalogEntry } from './catalog.ts'
 import type { GameLibrary } from './GameLibrary.ts'
 
@@ -52,6 +53,8 @@ export interface PlayerControllerOptions {
   catalog?: readonly CatalogEntry[]
   /** Base URL for relative catalog URLs. */
   baseUrl?: string
+  /** The core to start games on. Saved games resume on the core that saved them. */
+  core?: () => CoreId
 }
 
 const LAST_GAME_KEY = 'gamer-pocket:last-game'
@@ -81,6 +84,7 @@ export class PlayerController {
   private readonly storage: Storage
   private readonly catalog: readonly CatalogEntry[]
   private readonly baseUrl: string
+  private readonly core: () => CoreId
 
   private state: PlayerState = INITIAL_STATE
   private readonly listeners = new Set<() => void>()
@@ -103,6 +107,7 @@ export class PlayerController {
     this.storage = options.storage ?? localStorage
     this.catalog = options.catalog ?? BUILT_IN_GAMES
     this.baseUrl = options.baseUrl ?? document.baseURI
+    this.core = options.core ?? (() => DEFAULT_CORE)
 
     this.emulator.setEventHandlers({
       onSaveRam: (data) => {
@@ -193,7 +198,7 @@ export class PlayerController {
       const { id } = this.requireGame()
       const rom = this.requireRom()
       const saveRam = await this.readSaveRam(id)
-      await this.emulator.load({ rom, saveRam })
+      await this.emulator.load({ core: this.core(), rom, saveRam })
       this.liveGameId = id
       await this.play()
     })
@@ -213,11 +218,13 @@ export class PlayerController {
         this.library.getSaveState(id),
         this.readSaveRam(id),
       ])
+      // A state can only be restored by the core that saved it.
+      const core = saved && isCoreId(saved.coreId) ? saved.coreId : this.core()
       try {
-        await this.emulator.load({ rom, saveRam, state: saved?.state })
+        await this.emulator.load({ core, rom, saveRam, state: saved?.state })
       } catch (error) {
-        // e.g. a state saved by a different emulator core.
-        await this.emulator.load({ rom, saveRam })
+        // e.g. a state saved by an older, incompatible version of the core.
+        await this.emulator.load({ core: this.core(), rom, saveRam })
         this.setState({ error: `Couldn't restore the saved game (${errorMessage(error)}).` })
       }
       this.liveGameId = id

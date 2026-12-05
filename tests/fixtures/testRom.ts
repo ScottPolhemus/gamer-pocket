@@ -1,5 +1,6 @@
 /**
- * Generates a tiny Game Boy test ROM (MBC1 + RAM + BATTERY, DMG).
+ * Generates a tiny Game Boy test ROM (DMG; MBC1 + RAM + BATTERY by default,
+ * optionally MBC3 + TIMER + RAM + BATTERY for real-time clock tests).
  *
  * Battery RAM layout: [0] last pressed action buttons, [1] loop counter,
  * [2] 0xA5 once initialised.
@@ -58,7 +59,10 @@ const PROGRAM = [
   0x18, 0xe2,       // 0181 jr loop
 ]
 
-export function makeTestRom(): Uint8Array<ArrayBuffer> {
+export const CARTRIDGE_MBC1_RAM_BATTERY = 0x03
+export const CARTRIDGE_MBC3_TIMER_RAM_BATTERY = 0x10
+
+export function makeTestRom(cartridgeType = CARTRIDGE_MBC1_RAM_BATTERY): Uint8Array<ArrayBuffer> {
   const rom = new Uint8Array(ROM_SIZE)
 
   // Entry point: nop; jp $0150
@@ -69,7 +73,7 @@ export function makeTestRom(): Uint8Array<ArrayBuffer> {
     rom[0x134 + i] = TEST_ROM_TITLE.charCodeAt(i)
   }
   rom[0x143] = 0x00 // DMG only
-  rom[0x147] = 0x03 // MBC1 + RAM + BATTERY
+  rom[0x147] = cartridgeType
   rom[0x148] = 0x00 // 32 KiB ROM
   rom[0x149] = 0x02 // 8 KiB RAM
 

@@ -24,7 +24,11 @@ try {
   const [emulator, library] = await Promise.all([EmulatorHost.create(), GameLibrary.open()])
   await migrateLegacyData(library)
 
-  const controller = new PlayerController({ emulator, library })
+  const controller = new PlayerController({
+    emulator,
+    library,
+    core: () => settingsStore.get().core,
+  })
   const input = new GameInput((mask) => {
     controller.setButtons(mask)
   })

@@ -1,8 +1,10 @@
 import { defineConfig, devices } from '@playwright/test'
 
+import type { CoreOptions } from './tests/e2e/helpers.ts'
+
 const PORT = 4173
 
-export default defineConfig({
+export default defineConfig<CoreOptions>({
   testDir: 'tests/e2e',
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
@@ -19,6 +21,8 @@ export default defineConfig({
   projects: [
     { name: 'desktop', use: { ...devices['Desktop Chrome'] } },
     { name: 'mobile', use: { ...devices['Pixel 7'] } },
+    { name: 'desktop-mgba', use: { ...devices['Desktop Chrome'], core: 'mgba' } },
+    { name: 'mobile-mgba', use: { ...devices['Pixel 7'], core: 'mgba' } },
   ],
   webServer: {
     command: `npm run build && npm run preview -- --port ${PORT} --strictPort`,

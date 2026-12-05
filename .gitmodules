@@ -1,3 +1,6 @@
 [submodule "native/binjgb"]
 	path = native/binjgb
 	url = https://github.com/binji/binjgb.git
+[submodule "native/mgba"]
+	path = native/mgba
+	url = https://github.com/mgba-emu/mgba.git

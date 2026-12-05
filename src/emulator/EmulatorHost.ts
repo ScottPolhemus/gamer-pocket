@@ -91,7 +91,7 @@ export class EmulatorHost {
     const transfer: Transferable[] = [rom.buffer]
     if (saveRam) transfer.push(saveRam.buffer)
     if (state) transfer.push(state.buffer)
-    return this.call('load', { rom, saveRam, state }, transfer)
+    return this.call('load', { core: params.core, rom, saveRam, state }, transfer)
   }
 
   reset(saveRam?: Uint8Array<ArrayBuffer>): Promise<void> {

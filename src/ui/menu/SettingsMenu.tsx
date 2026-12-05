@@ -1,3 +1,4 @@
+import { CORES, type CoreId } from '../../emulator/types.ts'
 import {
   SCREEN_FILTERS,
   settingsStore,
@@ -9,7 +10,7 @@ import {
 import styles from './Menu.module.css'
 
 export function SettingsMenu() {
-  const { color, screenFilter } = useSettings()
+  const { color, screenFilter, core } = useSettings()
 
   return (
     <div className={styles.group}>
@@ -38,6 +39,21 @@ export function SettingsMenu() {
         {SCREEN_FILTERS.map(({ label, value }) => (
           <option key={value} value={value}>
             {label}
+          </option>
+        ))}
+      </select>
+      <select
+        className={styles.select}
+        aria-label="Emulator"
+        title="Emulator core for new games (saved games resume on the core that saved them)"
+        value={core}
+        onChange={(event) => {
+          settingsStore.update({ core: event.target.value as CoreId })
+        }}
+      >
+        {CORES.map(({ id, label }) => (
+          <option key={id} value={id}>
+            {label} core
           </option>
         ))}
       </select>

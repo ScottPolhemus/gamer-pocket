@@ -1,8 +1,11 @@
 import { parseCartridgeHeader } from '../cartridge.ts'
-import { SCREEN_HEIGHT, SCREEN_WIDTH, type EmulatorCore } from '../types.ts'
+import { SCREEN_HEIGHT, SCREEN_WIDTH, type CoreId, type EmulatorCore } from '../types.ts'
 
-/** Exports of binjgb.wasm, built from native/gamer_pocket.c. */
-interface BinjgbExports {
+/**
+ * The C API shared by the core modules: binjgb.wasm (native/gamer_pocket.c)
+ * and mgba.wasm (native/mgba_wrapper.c).
+ */
+interface CoreExports {
   memory: WebAssembly.Memory
   gp_malloc(size: number): number
   gp_free(ptr: number): void
@@ -21,25 +24,37 @@ interface BinjgbExports {
   gp_state_size(): number
   gp_state_write(dst: number, size: number): number
   gp_state_read(src: number, size: number): number
+  /** mGBA only: the wall-clock time its MBC3 real-time clock follows. */
+  gp_set_time?(unixSeconds: number): void
+}
+
+export interface WasmCoreOptions {
+  sampleRate: number
+  /** Wall-clock time in milliseconds, for cartridge real-time clocks. */
+  now?: () => number
 }
 
 const CPU_TICKS_PER_SECOND = 4194304
 const EVENT_NEW_FRAME = 0x1
 const EVENT_INVALID_OPCODE = 0x10
 /** Audio frames the core may buffer between drains. */
-const AUDIO_FRAMES = 2048
+const AUDIO_FRAMES = 4096
 const ROM_SIZE_ALIGNMENT = 32 * 1024
 const FRAME_BYTES = SCREEN_WIDTH * SCREEN_HEIGHT * 4
 
 /**
- * The binjgb core (https://github.com/binji/binjgb), compiled to a standalone
- * WebAssembly module with no imports. One ROM per instance.
+ * An emulator core compiled to a standalone WebAssembly module with no
+ * imports, exposing the `gp_*` C API (see native/). One ROM per instance.
+ *
+ * - binjgb (https://github.com/binji/binjgb): small and fast.
+ * - mGBA (https://mgba.io): more accurate, with a wall-clock RTC.
  */
-export class BinjgbCore implements EmulatorCore {
-  readonly id = 'binjgb'
+export class WasmCore implements EmulatorCore {
+  readonly id: CoreId
   readonly sampleRate: number
 
-  private readonly wasm: BinjgbExports
+  private readonly wasm: CoreExports
+  private readonly now: () => number
   private rom: Uint8Array | null = null
   private hasBattery = false
   private targetTicks = 0
@@ -47,17 +62,20 @@ export class BinjgbCore implements EmulatorCore {
   private audioLength = 0
 
   static async create(
+    id: CoreId,
     source: WebAssembly.Module | BufferSource,
-    options: { sampleRate: number },
-  ): Promise<BinjgbCore> {
+    options: WasmCoreOptions,
+  ): Promise<WasmCore> {
     const module = source instanceof WebAssembly.Module ? source : await WebAssembly.compile(source)
     const instance = await WebAssembly.instantiate(module, {})
-    return new BinjgbCore(instance.exports as unknown as BinjgbExports, options.sampleRate)
+    return new WasmCore(id, instance.exports as unknown as CoreExports, options)
   }
 
-  private constructor(wasm: BinjgbExports, sampleRate: number) {
+  private constructor(id: CoreId, wasm: CoreExports, options: WasmCoreOptions) {
+    this.id = id
     this.wasm = wasm
-    this.sampleRate = sampleRate
+    this.sampleRate = options.sampleRate
+    this.now = options.now ?? Date.now
   }
 
   get loaded(): boolean {
@@ -67,6 +85,7 @@ export class BinjgbCore implements EmulatorCore {
   loadRom(rom: Uint8Array): void {
     const { hasBattery } = parseCartridgeHeader(rom)
     // binjgb requires a multiple of 32 KiB; pad short homebrew images.
+    this.syncClock()
     const size = Math.ceil(rom.length / ROM_SIZE_ALIGNMENT) * ROM_SIZE_ALIGNMENT
     const padded = new Uint8Array(size).fill(0xff)
     padded.set(rom)
@@ -99,6 +118,7 @@ export class BinjgbCore implements EmulatorCore {
   advance(seconds: number): number {
     this.requireRom()
     const { wasm } = this
+    this.syncClock()
     // Keep fractional ticks across calls so long-run speed is exact.
     this.targetTicks =
       Math.max(this.targetTicks, wasm.gp_get_ticks()) + seconds * CPU_TICKS_PER_SECOND
@@ -136,6 +156,7 @@ export class BinjgbCore implements EmulatorCore {
   }
 
   readSaveRam(): Uint8Array<ArrayBuffer> {
+    this.syncClock()
     const size = this.saveRamSize
     if (!size) return new Uint8Array(0)
     return this.withBuffer(size, (ptr) => {
@@ -145,9 +166,12 @@ export class BinjgbCore implements EmulatorCore {
   }
 
   writeSaveRam(data: Uint8Array): void {
-    const size = this.saveRamSize
-    if (!size) return
+    const maxSize = this.saveRamSize
+    if (!maxSize) return
     // Saves from other emulators may carry trailing RTC data or be short.
+    // binjgb needs exactly its own size; mGBA reads an RTC footer if present
+    // and fills missing cartridge RAM itself.
+    const size = this.id === 'binjgb' ? maxSize : Math.min(data.length, maxSize)
     this.withBuffer(size, (ptr) => {
       const view = this.bytes(ptr, size)
       view.fill(0)
@@ -179,6 +203,10 @@ export class BinjgbCore implements EmulatorCore {
     })
     this.targetTicks = 0
     this.audioLength = 0
+  }
+
+  private syncClock(): void {
+    this.wasm.gp_set_time?.(this.now() / 1000)
   }
 
   private collectAudio(): void {

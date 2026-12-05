@@ -4,7 +4,7 @@
  * OffscreenCanvas and streams audio straight to the audio worklet, so that
  * main-thread work (React, input handling) never stalls emulation.
  */
-import type { EmulatorCore } from '../types.ts'
+import type { CoreId, EmulatorCore } from '../types.ts'
 import { SCREEN_HEIGHT, SCREEN_WIDTH } from '../types.ts'
 import type { FromWorker, ToWorker, WorkerEvent, WorkerMethods } from '../protocol.ts'
 import { createCore } from './cores.ts'
@@ -21,7 +21,11 @@ const MAX_STEP_SECONDS = 0.1
 const SAVE_RAM_QUIET_MS = 250
 const SAVE_RAM_MAX_WAIT_MS = 2000
 
+/** The core with a game loaded (or last used). */
 let core: EmulatorCore | null = null
+/** Cores created so far, by id; each is reused for later games. */
+const cores = new Map<CoreId, Promise<EmulatorCore>>()
+let sampleRate = 48000
 let ctx: OffscreenCanvasRenderingContext2D | null = null
 let audioPort: MessagePort | null = null
 
@@ -47,6 +51,17 @@ const cancelFrame: (handle: number) => void =
 
 function emit(event: WorkerEvent, transfer: Transferable[] = []): void {
   self.postMessage({ kind: 'event', event } satisfies FromWorker, transfer)
+}
+
+function getCore(id: CoreId): Promise<EmulatorCore> {
+  let pending = cores.get(id)
+  if (!pending) {
+    pending = createCore(id, { sampleRate })
+    // Allow a retry if the module failed to load (e.g. offline).
+    pending.catch(() => cores.delete(id))
+    cores.set(id, pending)
+  }
+  return pending
 }
 
 function requireCore(): EmulatorCore {
@@ -105,17 +120,23 @@ function stopLoop(): void {
 }
 
 const methods: WorkerMethods = {
-  async init({ canvas, audioPort: port, sampleRate }) {
+  init({ canvas, audioPort: port, sampleRate: rate }) {
     canvas.width = SCREEN_WIDTH
     canvas.height = SCREEN_HEIGHT
     ctx = canvas.getContext('2d', { alpha: true })
     audioPort = port
-    core = await createCore({ sampleRate })
+    sampleRate = rate
+    return Promise.resolve()
   },
 
-  load({ rom, saveRam, state }) {
-    const emulator = requireCore()
+  async load({ core: id, rom, saveRam, state }) {
     stopLoop()
+    const emulator = await getCore(id)
+    if (core !== emulator) {
+      flushSaveRam()
+      core?.unload()
+      core = emulator
+    }
     saveRamFirstWrite = null
     emulator.loadRom(rom)
     if (saveRam) emulator.writeSaveRam(saveRam)

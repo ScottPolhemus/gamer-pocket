@@ -1,15 +1,18 @@
 /*
- * Minimal freestanding libc for building binjgb to wasm32 with plain clang
- * (no Emscripten / WASI sysroot). Only what the emulator core needs.
+ * Minimal freestanding libc for building the emulator cores (binjgb, mGBA)
+ * to wasm32 with plain clang (no Emscripten / WASI sysroot). Only what the
+ * cores need; the linker drops whatever a core doesn't use.
  *
  * The allocator is a simple address-ordered first-fit free list with
- * coalescing. binjgb makes a handful of large, long-lived allocations
+ * coalescing. The cores make a handful of large, long-lived allocations
  * (emulator state, ROM, audio/state buffers), so this is more than adequate.
  */
 #include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
+#include <math.h>
 
 #define WASM_PAGE_SIZE 65536u
 #define ALIGNMENT 16u
@@ -174,6 +177,105 @@ char* strrchr(const char* s, int c) {
   } while (*s++);
   return (char*)last;
 }
+
+char* strchr(const char* s, int c) {
+  for (;; ++s) {
+    if (*s == (char)c) return (char*)s;
+    if (!*s) return NULL;
+  }
+}
+
+int strncmp(const char* a, const char* b, size_t n) {
+  for (; n; --n, ++a, ++b) {
+    unsigned char x = (unsigned char)*a, y = (unsigned char)*b;
+    if (x != y || !x) return x - y;
+  }
+  return 0;
+}
+
+int strcmp(const char* a, const char* b) { return strncmp(a, b, SIZE_MAX); }
+
+static int to_lower(int c) { return c >= 'A' && c <= 'Z' ? c + ('a' - 'A') : c; }
+
+int strncasecmp(const char* a, const char* b, size_t n) {
+  for (; n; --n, ++a, ++b) {
+    int x = to_lower((unsigned char)*a), y = to_lower((unsigned char)*b);
+    if (x != y || !x) return x - y;
+  }
+  return 0;
+}
+
+int strcasecmp(const char* a, const char* b) { return strncasecmp(a, b, SIZE_MAX); }
+
+static unsigned long long parse_unsigned(const char* s, char** end, int base, int* negative) {
+  const char* p = s;
+  while (*p == ' ' || (*p >= '\t' && *p <= '\r')) ++p;
+  *negative = 0;
+  if (*p == '-' || *p == '+') *negative = *p++ == '-';
+  if ((base == 0 || base == 16) && p[0] == '0' && (p[1] == 'x' || p[1] == 'X')) {
+    p += 2;
+    base = 16;
+  } else if (base == 0) {
+    base = *p == '0' ? 8 : 10;
+  }
+  const char* digits = p;
+  unsigned long long value = 0;
+  for (;; ++p) {
+    int c = to_lower((unsigned char)*p), digit;
+    if (c >= '0' && c <= '9') digit = c - '0';
+    else if (c >= 'a' && c <= 'z') digit = c - 'a' + 10;
+    else break;
+    if (digit >= base) break;
+    value = value * (unsigned)base + (unsigned)digit;
+  }
+  if (end) *end = (char*)(p == digits ? s : p);
+  return value;
+}
+
+unsigned long long strtoull(const char* s, char** end, int base) {
+  int negative;
+  unsigned long long value = parse_unsigned(s, end, base, &negative);
+  return negative ? -value : value;
+}
+
+unsigned long strtoul(const char* s, char** end, int base) {
+  return (unsigned long)strtoull(s, end, base);
+}
+
+long long strtoll(const char* s, char** end, int base) { return (long long)strtoull(s, end, base); }
+long strtol(const char* s, char** end, int base) { return (long)strtoull(s, end, base); }
+
+/*
+ * sin/cos, accurate to ~1e-15 after range reduction. mGBA uses them only to
+ * build its resampler's windowed-sinc tables at startup.
+ */
+static double sin_poly(double x) { /* |x| <= pi/4 */
+  double x2 = x * x;
+  return x * (1 + x2 * (-1.0 / 6 + x2 * (1.0 / 120 + x2 * (-1.0 / 5040 + x2 * (1.0 / 362880 +
+         x2 * (-1.0 / 39916800 + x2 * (1.0 / 6227020800.0)))))));
+}
+
+static double cos_poly(double x) { /* |x| <= pi/4 */
+  double x2 = x * x;
+  return 1 + x2 * (-1.0 / 2 + x2 * (1.0 / 24 + x2 * (-1.0 / 720 + x2 * (1.0 / 40320 +
+         x2 * (-1.0 / 3628800 + x2 * (1.0 / 479001600 + x2 * (-1.0 / 87178291200.0)))))));
+}
+
+/* Returns sin(x) for quadrant 0, cos(x) for quadrant 1. */
+static double sincos_quadrant(double x, int shift) {
+  double k = __builtin_nearbyint(x * (2 / M_PI));
+  double r = x - k * (M_PI / 2);
+  int quadrant = ((int)(long long)k + shift) & 3;
+  switch (quadrant) {
+    case 0: return sin_poly(r);
+    case 1: return cos_poly(r);
+    case 2: return -sin_poly(r);
+    default: return -cos_poly(r);
+  }
+}
+
+double sin(double x) { return sincos_quadrant(x, 0); }
+double cos(double x) { return sincos_quadrant(x, 1); }
 
 /* Only used by binjgb's desktop-only replace_extension(); never called. */
 int snprintf(char* buf, size_t size, const char* fmt, ...) {
