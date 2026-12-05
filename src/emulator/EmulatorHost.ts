@@ -8,7 +8,7 @@ import type {
   WorkerEvent,
   WorkerMethods,
 } from './protocol.ts'
-import { SCREEN_HEIGHT, SCREEN_WIDTH, type CoreId } from './types.ts'
+import { SCREEN_HEIGHT, SCREEN_WIDTH, type CoreId, type PrintedStrip } from './types.ts'
 
 type Result<M extends MethodName> = Awaited<ReturnType<WorkerMethods[M]>>
 
@@ -22,6 +22,8 @@ export interface EmulatorHostEvents {
   onSaveRam?: (data: Uint8Array<ArrayBuffer>) => void
   /** The emulated game crashed; the loop has stopped. */
   onCrash?: (message: string) => void
+  /** The Game Boy Printer printed a strip. */
+  onPrint?: (strip: PrintedStrip) => void
 }
 
 /**
@@ -194,6 +196,9 @@ export class EmulatorHost {
       case 'crash':
         this.audio?.setRunning(false)
         this.events.onCrash?.(event.message)
+        break
+      case 'print':
+        this.events.onPrint?.(event.strip)
         break
     }
   }

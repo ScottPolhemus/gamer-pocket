@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test'
 
-import { makeCameraTestRom, makeTiltTestRom } from '../fixtures/testRom.ts'
+import { supportsAccessories } from '../../src/emulator/types.ts'
+import { makeCameraTestRom, makePrinterTestRom, makeTiltTestRom } from '../fixtures/testRom.ts'
 import {
   addTestRom,
   expect,
@@ -124,4 +125,37 @@ test('the camera feeds the Game Boy Camera, while playing only', async ({ page, 
     .poll(() => page.evaluate(() => (window as unknown as Record<string, unknown>).cameraFacing))
     .toBe(JSON.stringify({ ideal: 'environment' }))
   await expectShade(page, SHADES.black)
+})
+
+test('printouts are kept, shown, saved and deleted', async ({ page, core }) => {
+  test.skip(!supportsAccessories(core), 'The printer needs SameBoy')
+  await addTestRom(page, makePrinterTestRom())
+  await page.getByRole('button', { name: 'Start' }).click()
+  // One strip, then a paper feed: the page is finished at once.
+  await expect(page.getByRole('status')).toHaveText(/Printed!/)
+
+  // Printouts are kept across visits.
+  await page.reload()
+  await page.getByRole('button', { name: 'Printouts (1)' }).click()
+  const image = page.getByRole('img', { name: 'Printout from GPTEST' })
+  await expect(image).toBeVisible()
+  // Two rows of black tiles: 160 x 16 dots.
+  await expect
+    .poll(() => image.evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight]))
+    .toEqual([160, 16])
+
+  // Browsers without Web Share for files download the image instead.
+  const save = page.getByRole('button', { name: 'Save' })
+  if (await save.isVisible()) {
+    const download = page.waitForEvent('download')
+    await save.click()
+    expect((await download).suggestedFilename()).toMatch(/^GPTEST printout .*\.png$/)
+  }
+
+  page.once('dialog', (dialog) => void dialog.accept())
+  await page.getByRole('button', { name: 'Delete' }).click()
+  await expect(page.getByText('Nothing printed yet.')).toBeVisible()
+  await page.getByRole('button', { name: 'Back' }).click()
+  await expect(page.getByRole('combobox', { name: 'Game' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Printouts/ })).toHaveCount(0)
 })

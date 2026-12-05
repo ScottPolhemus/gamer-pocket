@@ -1,4 +1,4 @@
-import type { CoreId } from './types.ts'
+import type { CoreId, PrintedStrip } from './types.ts'
 
 /**
  * Message protocol between the main thread (EmulatorHost) and the emulator
@@ -58,7 +58,9 @@ export interface WorkerNotifications {
 }
 
 export type WorkerEvent =
-  { type: 'saveRam'; data: Uint8Array<ArrayBuffer> } | { type: 'crash'; message: string }
+  | { type: 'saveRam'; data: Uint8Array<ArrayBuffer> }
+  | { type: 'crash'; message: string }
+  | { type: 'print'; strip: PrintedStrip }
 
 export type ToWorker =
   | {

@@ -6,6 +6,7 @@ import {
   SCREEN_WIDTH,
   type CoreId,
   type EmulatorCore,
+  type PrintedStrip,
 } from '../types.ts'
 
 /**
@@ -38,6 +39,9 @@ interface CoreExports {
   gp_set_accelerometer?(x: number, y: number): void
   gp_camera_image?(): number
   gp_camera_enable?(enabled: number): void
+  gp_print_take?(): number
+  gp_print_image?(): number
+  gp_print_margins?(): number
 }
 
 export interface WasmCoreOptions {
@@ -49,6 +53,8 @@ export interface WasmCoreOptions {
 const CPU_TICKS_PER_SECOND = 4194304
 const EVENT_NEW_FRAME = 0x1
 const EVENT_INVALID_OPCODE = 0x10
+/** SameBoy: the Game Boy Printer printed (see native/sameboy_wrapper.c). */
+const EVENT_PRINT = 0x100
 /** Audio frames the core may buffer between drains. */
 const AUDIO_FRAMES = 4096
 const ROM_SIZE_ALIGNMENT = 32 * 1024
@@ -74,6 +80,7 @@ export class WasmCore implements EmulatorCore {
   private targetTicks = 0
   private audio = new Float32Array(0)
   private audioLength = 0
+  private prints: PrintedStrip[] = []
 
   static async create(
     id: CoreId,
@@ -117,6 +124,7 @@ export class WasmCore implements EmulatorCore {
     this.hasBattery = hasBattery
     this.targetTicks = 0
     this.audioLength = 0
+    this.prints = []
   }
 
   reset(): void {
@@ -143,6 +151,7 @@ export class WasmCore implements EmulatorCore {
       const event = wasm.gp_run_until(target)
       this.collectAudio()
       if (event & EVENT_NEW_FRAME) frames++
+      if (event & EVENT_PRINT) this.collectPrint()
       if (event & EVENT_INVALID_OPCODE) {
         throw new Error('The game crashed (invalid opcode)')
       }
@@ -236,6 +245,24 @@ export class WasmCore implements EmulatorCore {
 
   private syncClock(): void {
     this.wasm.gp_set_time?.(this.now() / 1000)
+  }
+
+  takePrints(): PrintedStrip[] {
+    const prints = this.prints
+    this.prints = []
+    return prints
+  }
+
+  private collectPrint(): void {
+    const { wasm } = this
+    if (!wasm.gp_print_take || !wasm.gp_print_image || !wasm.gp_print_margins) return
+    const height = wasm.gp_print_take()
+    if (height < 0) return
+    const margins = wasm.gp_print_margins()
+    const size = height * SCREEN_WIDTH * 4
+    const pixels = new Uint8ClampedArray(size)
+    if (size) pixels.set(this.bytes(wasm.gp_print_image(), size))
+    this.prints.push({ pixels, height, topMargin: margins >> 4, bottomMargin: margins & 0xf })
   }
 
   private collectAudio(): void {

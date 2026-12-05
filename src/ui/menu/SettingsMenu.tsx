@@ -45,7 +45,7 @@ export function SettingsMenu() {
       <select
         className={styles.select}
         aria-label="Core"
-        title="Emulator core for new games (saved games resume on the core that saved them)"
+        title="Emulator core for new games (saved games resume on the core that saved them). The printer, tilt and camera need SameBoy."
         value={core}
         onChange={(event) => {
           settingsStore.update({ core: event.target.value as CoreId })

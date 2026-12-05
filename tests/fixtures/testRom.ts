@@ -132,6 +132,55 @@ export function makeCameraTestRom(): Uint8Array<ArrayBuffer> {
   return makeRom(CAMERA_PROGRAM, CARTRIDGE_POCKET_CAMERA, 0x04)
 }
 
+// prettier-ignore
+const PRINTER_PROGRAM = [
+  0x21, 0x00, 0x02, // 0150 ld hl, $0200     ; packets
+  0x01, 0x00, 0x00, // 0153 ld bc, length    ; (patched in)
+  // send:
+  0x2a,             // 0156 ld a, (hl+)
+  0xe0, 0x01,       // 0157 ldh ($01), a     ; SB
+  0x3e, 0x81,       // 0159 ld a, $81
+  0xe0, 0x02,       // 015b ldh ($02), a     ; SC: transfer, internal clock
+  // wait:
+  0xf0, 0x02,       // 015d ldh a, ($02)
+  0xcb, 0x7f,       // 015f bit 7, a
+  0x20, 0xfa,       // 0161 jr nz, wait
+  0x0b,             // 0163 dec bc
+  0x78,             // 0164 ld a, b
+  0xb1,             // 0165 or c
+  0x20, 0xee,       // 0166 jr nz, send
+  0x18, 0xfe,       // 0168 jr @           ; done
+]
+
+/** A Game Boy Printer packet, followed by the two bytes that read its status. */
+function printerPacket(command: number, data: readonly number[] = []): number[] {
+  const body = [command, 0x00, data.length & 0xff, data.length >> 8, ...data]
+  const checksum = body.reduce((sum, byte) => sum + byte, 0) & 0xffff
+  return [0x88, 0x33, ...body, checksum & 0xff, checksum >> 8, 0x00, 0x00]
+}
+
+/** Margins of the strip makePrinterTestRom prints (lines before and after). */
+export const PRINTER_TEST_MARGINS = { top: 1, bottom: 3 }
+
+/**
+ * A ROM that prints one strip on the Game Boy Printer: two rows of black
+ * tiles (160 x 16 pixels), with PRINTER_TEST_MARGINS.
+ */
+export function makePrinterTestRom(): Uint8Array<ArrayBuffer> {
+  const { top, bottom } = PRINTER_TEST_MARGINS
+  const packets = [
+    ...printerPacket(0x01), // Initialize
+    ...printerPacket(0x04, new Array<number>(0x280).fill(0xff)), // Data: 2 tile rows
+    ...printerPacket(0x02, [1, (top << 4) | bottom, 0xe4, 0x40]), // Print
+  ]
+  const program = [...PRINTER_PROGRAM]
+  program[4] = packets.length & 0xff
+  program[5] = packets.length >> 8
+  const rom = makeRom(program, 0x00, 0x00)
+  rom.set(packets, 0x200)
+  return rom
+}
+
 function makeRom(
   program: readonly number[],
   cartridgeType: number,

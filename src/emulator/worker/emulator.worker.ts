@@ -99,6 +99,8 @@ function tick(): void {
   const samples = core.takeAudio()
   if (audioPort && samples.length) audioPort.postMessage(samples, [samples.buffer])
 
+  for (const strip of core.takePrints()) emit({ type: 'print', strip }, [strip.pixels.buffer])
+
   if (core.consumeSaveRamDirty()) {
     saveRamFirstWrite ??= now
     saveRamLastWrite = now

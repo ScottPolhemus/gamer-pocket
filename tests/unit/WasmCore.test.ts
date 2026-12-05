@@ -13,7 +13,9 @@ import {
 import {
   CARTRIDGE_MBC3_TIMER_RAM_BATTERY,
   makeCameraTestRom,
+  makePrinterTestRom,
   makeTestRom,
+  PRINTER_TEST_MARGINS,
   makeTiltTestRom,
 } from '../fixtures/testRom.ts'
 
@@ -250,5 +252,23 @@ describe('accessories (sameboy)', () => {
     expect(() => {
       core.setCameraImage(new Uint8Array(10))
     }).toThrow(/128x112/)
+  })
+
+  it('prints on the Game Boy Printer', async () => {
+    const core = await WasmCore.create('sameboy', sameboy.module, { sampleRate: SAMPLE_RATE })
+    core.loadRom(makePrinterTestRom())
+    core.advance(2) // The transfer takes about 0.7 s.
+
+    const prints = core.takePrints()
+    expect(prints).toHaveLength(1)
+    const [strip] = prints
+    expect(strip).toMatchObject({
+      height: 16,
+      topMargin: PRINTER_TEST_MARGINS.top,
+      bottomMargin: PRINTER_TEST_MARGINS.bottom,
+    })
+    expect(strip?.pixels).toHaveLength(SCREEN_WIDTH * 16 * 4)
+    expect(Array.from(new Set(strip?.pixels))).toEqual([0, 255]) // Black, opaque
+    expect(core.takePrints()).toHaveLength(0)
   })
 })

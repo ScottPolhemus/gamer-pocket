@@ -34,10 +34,11 @@ enum {
   BUTTON_START = 1 << 7,
 };
 
-/* Same event bits as binjgb's emulator_run_until. */
+/* Same event bits as binjgb's emulator_run_until, plus EVENT_PRINT. */
 enum {
   EVENT_NEW_FRAME = 0x1,
   EVENT_AUDIO_BUFFER_FULL = 0x2,
+  EVENT_PRINT = 0x100, /* The Game Boy Printer printed: see gp_print_take. */
 };
 
 #define SCREEN_WIDTH 160
@@ -95,6 +96,12 @@ static size_t s_ram_shadow_size;
 static double s_time;
 /* What the Game Boy Camera's sensor sees: luminance, 0 (dark) to 255. */
 static uint8_t s_camera_image[CAMERA_WIDTH * CAMERA_HEIGHT];
+/* The Game Boy Printer's last printout (RGBA8888, SCREEN_WIDTH wide). */
+static uint32_t* s_print;
+static uint32_t s_print_capacity; /* Rows. */
+static uint32_t s_print_rows;
+static uint8_t s_print_margins; /* Lines fed before (high nibble) and after. */
+static bool s_print_ready;
 
 /* ---- libc hooks ------------------------------------------------------- */
 
@@ -129,6 +136,33 @@ static void on_sample(GB_gameboy_t* gb, GB_sample_t* sample) {
 static uint8_t camera_pixel(GB_gameboy_t* gb, uint8_t x, uint8_t y) {
   (void)gb;
   return s_camera_image[y * CAMERA_WIDTH + x];
+}
+
+/* Called when the printer receives a print command (stopping gp_run_until). */
+static void on_print(GB_gameboy_t* gb, uint32_t* image, uint8_t height, uint8_t top_margin,
+                     uint8_t bottom_margin, uint8_t exposure) {
+  (void)gb, (void)exposure;
+  if (height > s_print_capacity) {
+    uint32_t* grown = realloc(s_print, (size_t)height * SCREEN_WIDTH * sizeof(uint32_t));
+    if (!grown) return;
+    s_print = grown;
+    s_print_capacity = height;
+  }
+  if (height) memcpy(s_print, image, (size_t)height * SCREEN_WIDTH * sizeof(uint32_t));
+  s_print_rows = height;
+  s_print_margins = (uint8_t)(top_margin << 4 | (bottom_margin & 0xF));
+  s_print_ready = true;
+}
+
+/*
+ * The Game Boy Printer is always on the link port, but SameBoy times a
+ * connected printer on every CPU step, which costs about 10% of emulation
+ * speed. So until the game first sends a bit (as the clock master), this
+ * stands in: it connects the printer, then hands it that first bit.
+ */
+static void connect_printer(GB_gameboy_t* gb, bool bit) {
+  GB_connect_printer(gb, on_print, NULL);
+  gb->serial_transfer_bit_start_callback(gb, bit);
 }
 
 static void load_boot_rom(GB_gameboy_t* gb, GB_boot_rom_t type) {
@@ -211,7 +245,6 @@ int gp_new(void* rom, size_t rom_size, uint32_t audio_frequency, uint32_t audio_
   /* The Game Boy Camera sees noise until gp_camera_enable(1). Its busy time
    * is emulated: with no update request callback, SameBoy waits as long as
    * the real sensor would, and images are always ready. */
-
   free(s_audio);
   free(s_audio_out);
   s_audio_frames = audio_frames;
@@ -225,6 +258,8 @@ int gp_new(void* rom, size_t rom_size, uint32_t audio_frequency, uint32_t audio_
 
   GB_reset(s_gb);
   s_ticks8 = 0;
+  GB_set_serial_transfer_bit_start_callback(s_gb, connect_printer);
+  s_print_ready = false;
 
   size_t ram_size;
   uint8_t* ram = cart_ram(&ram_size);
@@ -257,6 +292,10 @@ EXPORT(gp_run_until) uint32_t gp_run_until(double ticks) {
     }
     if (s_audio_count >= s_audio_frames / 2) {
       events |= EVENT_AUDIO_BUFFER_FULL;
+      break;
+    }
+    if (s_print_ready) {
+      events |= EVENT_PRINT;
       break;
     }
   }
@@ -296,6 +335,22 @@ EXPORT(gp_camera_image) uint8_t* gp_camera_image(void) { return s_camera_image; 
 EXPORT(gp_camera_enable) void gp_camera_enable(uint32_t enabled) {
   if (s_gb) GB_set_camera_get_pixel_callback(s_gb, enabled ? camera_pixel : NULL);
 }
+
+/*
+ * Game Boy Printer: after EVENT_PRINT, returns the printout's height in rows
+ * (0 for a paper feed alone) and marks it taken; -1 if there is none. Its
+ * pixels are at gp_print_image() and its margins in gp_print_margins().
+ */
+EXPORT(gp_print_take) int32_t gp_print_take(void) {
+  if (!s_print_ready) return -1;
+  s_print_ready = false;
+  return (int32_t)s_print_rows;
+}
+
+EXPORT(gp_print_image) uint32_t* gp_print_image(void) { return s_print; }
+
+/* Lines of paper fed before (high nibble) and after (low nibble) printing. */
+EXPORT(gp_print_margins) uint32_t gp_print_margins(void) { return s_print_margins; }
 
 /* RGBA8888, SCREEN_WIDTH x SCREEN_HEIGHT. */
 EXPORT(gp_frame_buffer) void* gp_frame_buffer(void) { return s_frame_buffer; }

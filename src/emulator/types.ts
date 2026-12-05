@@ -44,6 +44,16 @@ export const SCREEN_HEIGHT = 144
 export const CAMERA_WIDTH = 128
 export const CAMERA_HEIGHT = 112
 
+/** A strip of paper printed by the Game Boy Printer. */
+export interface PrintedStrip {
+  /** RGBA8888 pixels, SCREEN_WIDTH wide (may be empty: a paper feed alone). */
+  pixels: Uint8ClampedArray<ArrayBuffer>
+  height: number
+  /** Lines of paper fed before and after printing (0-15). */
+  topMargin: number
+  bottomMargin: number
+}
+
 export const BUTTONS = ['right', 'left', 'up', 'down', 'a', 'b', 'select', 'start'] as const
 export type ButtonName = (typeof BUTTONS)[number]
 
@@ -105,6 +115,11 @@ export interface EmulatorCore {
    * camera (noise). Ignored by other cartridges and cores.
    */
   setCameraImage(pixels: Uint8Array | null): void
+  /**
+   * Strips printed on the Game Boy Printer (always connected to the link
+   * port) since the previous call. Empty for cores without accessories.
+   */
+  takePrints(): PrintedStrip[]
 
   /** Size of battery-backed cartridge RAM, or 0 if the cartridge has none. */
   readonly saveRamSize: number

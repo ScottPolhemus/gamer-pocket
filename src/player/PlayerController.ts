@@ -13,7 +13,8 @@ import {
   type CoreId,
 } from '../emulator/types.ts'
 import { BUILT_IN_GAMES, type CatalogEntry } from './catalog.ts'
-import type { GameLibrary } from './GameLibrary.ts'
+import type { GameLibrary, PrintoutRecord } from './GameLibrary.ts'
+import { PrinterTray } from './PrinterTray.ts'
 
 /**
  * - idle: no game selected (start menu)
@@ -44,6 +45,8 @@ export interface PlayerState {
   error: string | null
   /** A brief message shown over the screen, even while playing. */
   notice: string | null
+  /** Pages printed on the Game Boy Printer, kept in the library. */
+  printouts: number
 }
 
 /** The parts of EmulatorHost the controller uses (a seam for tests). */
@@ -99,6 +102,7 @@ const INITIAL_STATE: PlayerState = {
   sensor: null,
   error: null,
   notice: null,
+  printouts: 0,
 }
 
 function errorMessage(error: unknown): string {
@@ -119,6 +123,7 @@ export class PlayerController {
   private readonly baseUrl: string
   private readonly core: () => CoreId
   private readonly sensors: SensorDriver | null
+  private readonly printer: PrinterTray
 
   private state: PlayerState = INITIAL_STATE
   private readonly listeners = new Set<() => void>()
@@ -146,10 +151,25 @@ export class PlayerController {
     this.baseUrl = options.baseUrl ?? document.baseURI
     this.core = options.core ?? (() => DEFAULT_CORE)
     this.sensors = options.sensors ?? null
+    this.printer = new PrinterTray({
+      library: this.library,
+      onPrinting: () => {
+        this.showNotice('Printing…')
+      },
+      onPrintout: () => {
+        this.setState({ printouts: this.state.printouts + 1 })
+        this.showNotice('Printed! Find it in Printouts')
+      },
+    })
 
     this.emulator.setEventHandlers({
       onSaveRam: (data) => {
         this.handleSaveRam(data)
+      },
+      onPrint: (strip) => {
+        // Printing belongs to the live session (the selected game).
+        const { game } = this.state
+        if (game?.id === this.liveGameId) this.printer.add(strip, game)
       },
       onCrash: (message) => {
         this.liveGameId = null
@@ -179,6 +199,7 @@ export class PlayerController {
   init(): Promise<void> {
     return this.action(async () => {
       await this.refreshGames()
+      this.setState({ printouts: await this.library.countPrintouts() })
       const lastGameId = this.storage.getItem(LAST_GAME_KEY)
       if (!lastGameId) return
 
@@ -239,6 +260,7 @@ export class PlayerController {
       const { id } = this.requireGame()
       const rom = this.requireRom()
       const saveRam = await this.readSaveRam(id)
+      await this.printer.flush()
       await this.emulator.load({ core: this.newSessionCore(), rom, saveRam })
       this.liveGameId = id
       await this.play()
@@ -262,6 +284,7 @@ export class PlayerController {
       ])
       // A state can only be restored by the core that saved it.
       const core = saved && isCoreId(saved.coreId) ? saved.coreId : this.newSessionCore()
+      await this.printer.flush()
       try {
         await this.emulator.load({ core, rom, saveRam, state: saved?.state })
       } catch (error) {
@@ -335,6 +358,16 @@ export class PlayerController {
     this.setState({ error: null })
   }
 
+  /** Printouts from the Game Boy Printer, newest first. */
+  listPrintouts(): Promise<PrintoutRecord[]> {
+    return this.library.listPrintouts()
+  }
+
+  async deletePrintout(id: number): Promise<void> {
+    await this.library.deletePrintout(id)
+    this.setState({ printouts: await this.library.countPrintouts() })
+  }
+
   /** Shows a brief message over the screen. */
   showNotice(notice: string): void {
     clearTimeout(this.noticeTimer)
@@ -366,6 +399,7 @@ export class PlayerController {
       void this.enqueue(async () => {
         await this.emulator.stop()
         await this.saveSnapshot()
+        await this.printer.flush()
       })
     }
     const onShow = () => {
@@ -472,6 +506,7 @@ export class PlayerController {
     if (!this.liveGameId) return
     await this.emulator.unload()
     this.liveGameId = null
+    await this.printer.flush()
   }
 
   private handleSaveRam(data: Uint8Array<ArrayBuffer>): void {

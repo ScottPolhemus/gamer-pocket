@@ -14,10 +14,36 @@ battery saves and an automatic save state whenever you pause or leave the page.
 - Multi-touch on-screen controls (slide between buttons, press diagonals),
   mouse, and keyboard
 - 11 colour themes (also used for the home-screen icon), optional LCD grid
+- Accessories, using the device's own hardware (SameBoy core):
+  - **Tilt** cartridges (MBC7: Kirby Tilt 'n' Tumble, Command Master) read
+    the phone's motion sensor; with no sensor, the mouse tilts the screen
+    toward it
+  - the **Game Boy Camera** sees the front or back camera
+  - the **Game Boy Printer** is always connected: printouts are kept on the
+    device, to share, save or delete
 - Three emulator cores, selectable in Settings:
   [SameBoy](https://sameboy.github.io) (default),
   [binjgb](https://github.com/binji/binjgb) and [mGBA](https://mgba.io)
 - Works offline once loaded; installable to the home screen
+
+### Accessories
+
+Games with a tilt sensor or camera in the cartridge always run on SameBoy,
+whichever core is selected; the printer is only available on SameBoy.
+
+- **Tilt.** The pose the device is in when play starts or resumes counts as
+  level, so hold it comfortably and pause/resume to recentre. On iOS the
+  first tap on Start or Resume asks for motion access.
+- **Camera.** The camera is on only while the game is playing; pausing turns
+  it off. The pause menu picks the front camera (mirrored, the default), the
+  back camera, or none (the sensor then sees noise, as SameBoy does with no
+  camera).
+- **Printer.** A printout ends when the game feeds the paper after printing,
+  after 10 seconds without printing, or when the game is closed or hidden.
+  The printer button in the menu (shown once something has printed) lists
+  them. Because the printer is always on the link port, games see it as a
+  link partner. (It's connected when a game first uses the link port, so
+  games that never do run at full speed.)
 
 ### Keyboard
 
@@ -136,6 +162,19 @@ cores and other emulators.
 To add a core, implement `EmulatorCore`, add it to `CORES` in
 `src/emulator/types.ts` and register it in `src/emulator/worker/cores.ts`.
 
+### Accessories
+
+`src/sensors/` turns device sensors into accessory input on the main thread:
+`TiltSensor` (DeviceOrientationEvent, with the maths in `tilt.ts`) and
+`CameraFeed` (getUserMedia, cropped and reduced to the camera's 128×112
+luminance). `PlayerController` starts them only while a game whose cartridge
+has the sensor is running and visible, and they reach the worker as
+fire-and-forget messages like the joypad. In the other direction, printed
+strips arrive as worker events; `PrinterTray` joins them into pages and
+stores them as PNGs. In C, `native/sameboy_wrapper.c` exposes SameBoy's
+accelerometer, camera and printer through optional `gp_*` exports, so the
+other cores need no stubs.
+
 ### Storage
 
 IndexedDB database `gamer-pocket-library`:
@@ -146,6 +185,7 @@ IndexedDB database `gamer-pocket-library`:
 | `roms`       | SHA-256 | ROM bytes                              |
 | `saveRam`    | game id | battery-backed cartridge RAM (`.sav`)  |
 | `saveStates` | game id | core id, state, PNG screenshot         |
+| `printouts`  | auto    | game, PNG of the printed page, date    |
 
 Games are keyed by the SHA-256 of their ROM: a content address that is
 identical across devices and deployments. Settings live in localStorage.
@@ -190,6 +230,11 @@ that path open:
 - mGBA has no colour correction for Game Boy Color games here (colours are
   raw RGB555), so they look more saturated than on binjgb.
 - Gamepads aren't supported yet.
+- binjgb and mGBA aren't wired to accessories, so the printer doesn't work
+  on them (tilt and camera games switch to SameBoy instead).
+- With SameBoy's printer emulation, each line of printer margin is one row of
+  blank paper, as in SameBoy's own apps, and the print darkness setting is
+  ignored.
 
 ## Credits
 
