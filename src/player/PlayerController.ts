@@ -319,11 +319,6 @@ export class PlayerController {
     })
   }
 
-  /** Tapping the screen pauses or resumes. */
-  togglePause(): Promise<void> {
-    return this.state.status === 'running' ? this.pause() : this.resume()
-  }
-
   /** Power-cycles the current game (battery saves are kept). */
   restart(): Promise<void> {
     return this.start()

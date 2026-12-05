@@ -7,6 +7,7 @@ import {
   expect,
   expectShade,
   openApp,
+  resume,
   screen,
   SHADES,
   tapScreen,
@@ -29,7 +30,7 @@ function tilt(page: Page, beta: number, gamma: number): Promise<void> {
 /** Starts a game; tilt games show light gray while level (see makeTiltTestRom). */
 async function startTiltGame(page: Page): Promise<void> {
   await addTestRom(page, makeTiltTestRom())
-  await page.getByRole('button', { name: 'Start' }).click()
+  await page.getByRole('button', { name: 'Start', exact: true }).click()
   await expect(screen(page)).toHaveAttribute('data-status', 'running')
   await expectShade(page, SHADES.lightGray)
 }
@@ -100,7 +101,7 @@ test('the camera feeds the Game Boy Camera, while playing only', async ({ page, 
   await stubCamera(page)
   await openApp(page, core) // Again, now with the stub.
   await addTestRom(page, makeCameraTestRom())
-  await page.getByRole('button', { name: 'Start' }).click()
+  await page.getByRole('button', { name: 'Start', exact: true }).click()
   await expect(screen(page)).toHaveAttribute('data-status', 'running')
 
   await expectShade(page, SHADES.white)
@@ -118,9 +119,11 @@ test('the camera feeds the Game Boy Camera, while playing only', async ({ page, 
   await expect
     .poll(() => page.evaluate(() => (window as unknown as Record<string, unknown>).cameraOpen))
     .toBe(false)
-  await page.getByRole('combobox', { name: 'Camera' }).selectOption('Back camera')
-  await tapScreen(page)
-  await expect(screen(page)).toHaveAttribute('data-status', 'running')
+  const camera = page.getByRole('button', { name: /^Camera/ })
+  await expect(camera).toHaveAccessibleName('Camera Front')
+  await camera.click()
+  await expect(camera).toHaveAccessibleName('Camera Back')
+  await resume(page)
   await expect
     .poll(() => page.evaluate(() => (window as unknown as Record<string, unknown>).cameraFacing))
     .toBe(JSON.stringify({ ideal: 'environment' }))
@@ -130,13 +133,14 @@ test('the camera feeds the Game Boy Camera, while playing only', async ({ page, 
 test('printouts are kept, shown, saved and deleted', async ({ page, core }) => {
   test.skip(!supportsAccessories(core), 'The printer needs SameBoy')
   await addTestRom(page, makePrinterTestRom())
-  await page.getByRole('button', { name: 'Start' }).click()
+  await page.getByRole('button', { name: 'Start', exact: true }).click()
   // One strip, then a paper feed: the page is finished at once.
   await expect(page.getByRole('status')).toHaveText(/Printed!/)
 
   // Printouts are kept across visits.
   await page.reload()
-  await page.getByRole('button', { name: 'Printouts (1)' }).click()
+  // The library's header button, or the pause menu's tile.
+  await page.getByRole('button', { name: /^Printouts/ }).click()
   const image = page.getByRole('img', { name: 'Printout from GPTEST' })
   await expect(image).toBeVisible()
   // Two rows of black tiles: 160 x 16 dots.
@@ -156,6 +160,6 @@ test('printouts are kept, shown, saved and deleted', async ({ page, core }) => {
   await page.getByRole('button', { name: 'Delete' }).click()
   await expect(page.getByText('Nothing printed yet.')).toBeVisible()
   await page.getByRole('button', { name: 'Back' }).click()
-  await expect(page.getByRole('combobox', { name: 'Game' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Settings' })).toBeVisible()
   await expect(page.getByRole('button', { name: /Printouts/ })).toHaveCount(0)
 })

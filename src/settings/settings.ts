@@ -23,23 +23,18 @@ export const SCREEN_FILTERS = [
 ] as const
 export type ScreenFilter = (typeof SCREEN_FILTERS)[number]['value']
 
-/** Whether to blend frames, on cores that can (see EmulatorCore.setFrameBlending). */
-export const FRAME_BLENDING = [
-  { label: 'Blending', value: true },
-  { label: 'No blending', value: false },
-] as const
-
 /** What a Game Boy Camera cartridge sees. */
 export const CAMERA_SOURCES = [
-  { label: 'Front camera', value: 'user' },
-  { label: 'Back camera', value: 'environment' },
-  { label: 'No camera', value: 'off' },
+  { label: 'Front', value: 'user' },
+  { label: 'Back', value: 'environment' },
+  { label: 'None', value: 'off' },
 ] as const
 export type CameraSource = (typeof CAMERA_SOURCES)[number]['value']
 
 export interface Settings {
   color: ThemeColor
   screenFilter: ScreenFilter
+  /** Whether to blend frames, on cores that can (see EmulatorCore.setFrameBlending). */
   frameBlending: boolean
   muted: boolean
   /** The emulator core new games start on. */

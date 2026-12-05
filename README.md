@@ -10,6 +10,9 @@ battery saves and an automatic save state whenever you pause or leave the page.
 
 - Play `.gb` / `.gbc` ROMs; games stay in an on-device library
 - Tap the screen to pause; the game is saved and restored on your next visit
+- Menus fill the Game Boy screen and scale with it: a game library, a pause
+  menu with a large Resume button, and Settings, each scrolling within the
+  screen when it doesn't fit
 - Battery saves persist automatically; import/export `.sav` files
 - Multi-touch on-screen controls (slide between buttons, press diagonals),
   mouse, keyboard and gamepads
@@ -40,13 +43,13 @@ whichever core is selected; the printer is only available on SameBoy.
   level, so hold it comfortably and pause/resume to recentre. On iOS the
   first tap on Start or Resume asks for motion access.
 - **Camera.** The camera is on only while the game is playing; pausing turns
-  it off. The pause menu picks the front camera (mirrored, the default), the
-  back camera, or none (the sensor then sees noise, as SameBoy does with no
+  it off. The pause menu's Camera button switches between the front camera
+  (mirrored, the default), the back camera, and none (the sensor then sees noise, as SameBoy does with no
   camera).
 - **Printer.** A printout ends when the game feeds the paper after printing,
   after 10 seconds without printing, or when the game is closed or hidden.
-  The printer button in the menu (shown once something has printed) lists
-  them. Because the printer is always on the link port, games see it as a
+  The Printouts button in the library and pause menu (shown once something
+  has printed) lists them. Because the printer is always on the link port, games see it as a
   link partner. (It's connected when a game first uses the link port, so
   games that never do run at full speed.)
 

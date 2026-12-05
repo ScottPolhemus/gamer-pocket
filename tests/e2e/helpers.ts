@@ -34,12 +34,12 @@ export async function addTestRom(page: Page, rom = makeTestRom()): Promise<void>
     mimeType: 'application/octet-stream',
     buffer: Buffer.from(rom),
   })
-  await expect(page.getByRole('button', { name: 'Start' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeVisible()
 }
 
 /** Starts the selected game and waits until it is running and drawing. */
 export async function startGame(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Start' }).click()
+  await page.getByRole('button', { name: 'Start', exact: true }).click()
   await expect(screen(page)).toHaveAttribute('data-status', 'running')
   await expectShade(page, SHADES.white)
 }
@@ -48,11 +48,17 @@ export function screen(page: Page) {
   return page.getByTestId('screen')
 }
 
-/** Taps the screen bezel, away from any menu buttons (toggles pause). */
+/** Taps the screen bezel, away from any menu buttons (pauses a running game). */
 export async function tapScreen(page: Page): Promise<void> {
   const box = await screen(page).boundingBox()
   if (!box) throw new Error('Screen not visible')
   await page.mouse.click(box.x + box.width / 2, box.y + box.height - 8)
+}
+
+/** Resumes from the pause menu. */
+export async function resume(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Resume', exact: true }).click()
+  await expect(screen(page)).toHaveAttribute('data-status', 'running')
 }
 
 /** Grey level at the centre of the emulator screen (rendered by the worker). */

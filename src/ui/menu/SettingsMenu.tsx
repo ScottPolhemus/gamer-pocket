@@ -1,92 +1,78 @@
 import { CORES, type CoreId } from '../../emulator/types.ts'
-import {
-  FRAME_BLENDING,
-  SCREEN_FILTERS,
-  settingsStore,
-  THEME_COLORS,
-  useSettings,
-  type ScreenFilter,
-  type ThemeColor,
-} from '../../settings/settings.ts'
+import { settingsStore, THEME_COLORS, useSettings } from '../../settings/settings.ts'
 import styles from './Menu.module.css'
+import { Choice, MenuView } from './MenuView.tsx'
 
-export function SettingsMenu() {
+const ON_OFF = [
+  { label: 'Off', value: 'off' },
+  { label: 'On', value: 'on' },
+] as const
+
+const onOff = (on: boolean) => (on ? 'on' : 'off')
+
+export function SettingsMenu({ onBack }: { onBack: () => void }) {
   const { color, screenFilter, frameBlending, core, rumble } = useSettings()
+  const colorLabel = THEME_COLORS.find(({ value }) => value === color)?.label
 
   return (
-    <div className={styles.group}>
-      <select
-        className={styles.select}
-        aria-label="Color"
-        value={color}
-        onChange={(event) => {
-          settingsStore.update({ color: event.target.value as ThemeColor })
-        }}
-      >
-        {THEME_COLORS.map(({ label, value }) => (
-          <option key={value} value={value}>
-            {label}
-          </option>
-        ))}
-      </select>
-      <div className={styles.horizontal}>
-        <select
-          className={styles.select}
-          aria-label="Screen filter"
-          value={screenFilter}
-          onChange={(event) => {
-            settingsStore.update({ screenFilter: event.target.value as ScreenFilter })
-          }}
-        >
-          {SCREEN_FILTERS.map(({ label, value }) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
+    <MenuView title="Settings" onBack={onBack}>
+      <div className={styles.field}>
+        <p className={styles.fieldLabel} id="settings-color">
+          Color <span className={styles.fieldValue}>· {colorLabel}</span>
+        </p>
+        <div role="radiogroup" aria-labelledby="settings-color" className={styles.swatches}>
+          {THEME_COLORS.map(({ label, value }) => (
+            <label key={value} className={styles.swatch}>
+              <input
+                type="radio"
+                className={styles.radio}
+                name="color"
+                aria-label={label}
+                checked={value === color}
+                onChange={() => {
+                  settingsStore.update({ color: value })
+                }}
+              />
+              <span style={{ background: value }} />
+            </label>
           ))}
-        </select>
-        <select
-          className={styles.select}
-          aria-label="Frame blending"
-          title="Blends each frame with the one before, like a Game Boy's LCD, which smooths flickering sprites. SameBoy core only."
-          value={String(frameBlending)}
-          onChange={(event) => {
-            settingsStore.update({ frameBlending: event.target.value === 'true' })
-          }}
-        >
-          {FRAME_BLENDING.map(({ label, value }) => (
-            <option key={label} value={String(value)}>
-              {label}
-            </option>
-          ))}
-        </select>
+        </div>
       </div>
-      <select
-        className={styles.select}
-        aria-label="Core"
-        title="Emulator core for new games (saved games resume on the core that saved them). The printer, tilt and camera need SameBoy; rumble needs SameBoy or mGBA."
+      <Choice
+        label="LCD grid"
+        options={ON_OFF}
+        value={onOff(screenFilter === 'lcd')}
+        onChange={(value) => {
+          settingsStore.update({ screenFilter: value === 'on' ? 'lcd' : 'none' })
+        }}
+      />
+      <Choice
+        label="Frame blending"
+        options={ON_OFF}
+        value={onOff(frameBlending)}
+        onChange={(value) => {
+          settingsStore.update({ frameBlending: value === 'on' })
+        }}
+        hint="Blends each frame with the one before, like a Game Boy's LCD, which smooths flickering sprites. SameBoy core only."
+      />
+      <Choice
+        label="Rumble"
+        options={ON_OFF}
+        value={onOff(rumble)}
+        onChange={(value) => {
+          settingsStore.update({ rumble: value === 'on' })
+        }}
+        hint="Games with a rumble cartridge shake your gamepad, or your phone."
+      />
+      <Choice<CoreId>
+        label="Core"
+        options={CORES.map(({ id, label }) => ({ label, value: id }))}
         value={core}
-        onChange={(event) => {
-          settingsStore.update({ core: event.target.value as CoreId })
+        onChange={(value) => {
+          settingsStore.update({ core: value })
         }}
-      >
-        {CORES.map(({ id, label }) => (
-          <option key={id} value={id}>
-            {label} core
-          </option>
-        ))}
-      </select>
-      <select
-        className={styles.select}
-        aria-label="Rumble"
-        title="Games with a rumble cartridge shake your gamepad, or your phone."
-        value={rumble ? 'on' : 'off'}
-        onChange={(event) => {
-          settingsStore.update({ rumble: event.target.value === 'on' })
-        }}
-      >
-        <option value="on">Rumble on</option>
-        <option value="off">Rumble off</option>
-      </select>
-    </div>
+        hint="The emulator for new games; saved games resume on the core that saved them. The printer, tilt and camera need SameBoy; rumble needs SameBoy or mGBA."
+      />
+    </MenuView>
   )
 }

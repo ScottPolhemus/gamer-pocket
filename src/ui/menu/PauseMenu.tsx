@@ -1,59 +1,65 @@
-import {
-  CAMERA_SOURCES,
-  settingsStore,
-  useSettings,
-  type CameraSource,
-} from '../../settings/settings.ts'
+import { CAMERA_SOURCES, settingsStore, useSettings } from '../../settings/settings.ts'
+import { Icon } from '../Icon.tsx'
 import { usePlayerServices, usePlayerState } from '../PlayerContext.ts'
+import type { MenuPage } from './AppMenu.tsx'
 import styles from './Menu.module.css'
+import { MenuView, MuteButton, Tile } from './MenuView.tsx'
 
-export function PauseMenu({ onManageSave }: { onManageSave: () => void }) {
+export function PauseMenu({ onNavigate }: { onNavigate: (page: MenuPage) => void }) {
   const { controller } = usePlayerServices()
-  const { sensor } = usePlayerState()
+  const { game, sensor, printouts } = usePlayerState()
   const { camera } = useSettings()
 
-  const manageSave = (
-    <button type="button" className={styles.button} onClick={onManageSave}>
-      Manage Save
-    </button>
-  )
+  const cameraIndex = CAMERA_SOURCES.findIndex(({ value }) => value === camera)
+  const nextCamera = CAMERA_SOURCES[(cameraIndex + 1) % CAMERA_SOURCES.length] ?? CAMERA_SOURCES[0]
 
   return (
-    <>
-      <h2 className={styles.title}>Paused - Tap screen to resume</h2>
-      <div className={styles.horizontal}>
-        <button type="button" className={styles.button} onClick={() => void controller.restart()}>
-          Restart
-        </button>
-        <button
-          type="button"
-          className={styles.button}
-          onClick={() => void controller.changeGame()}
-        >
-          Change ROM
-        </button>
-      </div>
-      {sensor === 'camera' ? (
-        <div className={styles.horizontal}>
-          {manageSave}
-          <select
-            className={styles.select}
-            aria-label="Camera"
-            value={camera}
-            onChange={(event) => {
-              settingsStore.update({ camera: event.target.value as CameraSource })
+    <MenuView title={game?.title ?? 'Paused'} subtitle="Paused" actions={<MuteButton />}>
+      <button type="button" className={styles.primary} onClick={() => void controller.resume()}>
+        <Icon name="play" />
+        Resume
+      </button>
+      <div className={styles.tiles}>
+        <Tile icon="restart" label="Restart" onClick={() => void controller.restart()} />
+        {game && (
+          <Tile
+            icon="save"
+            label="Save Data"
+            onClick={() => {
+              onNavigate('save')
             }}
-          >
-            {CAMERA_SOURCES.map(({ label, value }) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </div>
-      ) : (
-        manageSave
-      )}
-    </>
+          />
+        )}
+        <Tile icon="cartridge" label="Change Game" onClick={() => void controller.changeGame()} />
+        {sensor === 'camera' && (
+          // Cycles through the cameras; the camera is off until play resumes.
+          <Tile
+            icon="camera"
+            label="Camera"
+            value={CAMERA_SOURCES[cameraIndex]?.label}
+            onClick={() => {
+              settingsStore.update({ camera: nextCamera.value })
+            }}
+          />
+        )}
+        {printouts > 0 && (
+          <Tile
+            icon="print"
+            label="Printouts"
+            value={String(printouts)}
+            onClick={() => {
+              onNavigate('printouts')
+            }}
+          />
+        )}
+        <Tile
+          icon="settings"
+          label="Settings"
+          onClick={() => {
+            onNavigate('settings')
+          }}
+        />
+      </div>
+    </MenuView>
   )
 }

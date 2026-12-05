@@ -83,7 +83,7 @@ test('a gamepad presses buttons', async ({ page }) => {
 
 test("a gamepad's right stick tilts tilt cartridges", async ({ page }) => {
   await addTestRom(page, makeTiltTestRom())
-  await page.getByRole('button', { name: 'Start' }).click()
+  await page.getByRole('button', { name: 'Start', exact: true }).click()
   await expect(screen(page)).toHaveAttribute('data-status', 'running')
   await expectShade(page, SHADES.lightGray)
 
