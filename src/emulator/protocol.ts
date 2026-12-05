@@ -55,6 +55,8 @@ export interface WorkerNotifications {
   setAccelerometer: { x: number; y: number }
   /** See EmulatorCore.setCameraImage. */
   setCameraImage: { pixels: Uint8Array<ArrayBuffer> | null }
+  /** See EmulatorCore.setFrameBlending; applies to cores loaded later too. */
+  setFrameBlending: { enabled: boolean }
 }
 
 export type WorkerEvent =

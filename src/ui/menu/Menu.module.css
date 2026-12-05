@@ -103,7 +103,13 @@
   }
 
   & .select {
+    margin-bottom: 0;
     margin-left: 0.25rem;
+  }
+
+  & .select:first-child {
+    margin-left: 0;
+    margin-right: 0.25rem;
   }
 }
 

@@ -1,5 +1,6 @@
 import { CORES, type CoreId } from '../../emulator/types.ts'
 import {
+  FRAME_BLENDING,
   SCREEN_FILTERS,
   settingsStore,
   THEME_COLORS,
@@ -10,7 +11,7 @@ import {
 import styles from './Menu.module.css'
 
 export function SettingsMenu() {
-  const { color, screenFilter, core } = useSettings()
+  const { color, screenFilter, frameBlending, core } = useSettings()
 
   return (
     <div className={styles.group}>
@@ -28,20 +29,37 @@ export function SettingsMenu() {
           </option>
         ))}
       </select>
-      <select
-        className={styles.select}
-        aria-label="Screen filter"
-        value={screenFilter}
-        onChange={(event) => {
-          settingsStore.update({ screenFilter: event.target.value as ScreenFilter })
-        }}
-      >
-        {SCREEN_FILTERS.map(({ label, value }) => (
-          <option key={value} value={value}>
-            {label}
-          </option>
-        ))}
-      </select>
+      <div className={styles.horizontal}>
+        <select
+          className={styles.select}
+          aria-label="Screen filter"
+          value={screenFilter}
+          onChange={(event) => {
+            settingsStore.update({ screenFilter: event.target.value as ScreenFilter })
+          }}
+        >
+          {SCREEN_FILTERS.map(({ label, value }) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
+        <select
+          className={styles.select}
+          aria-label="Frame blending"
+          title="Blends each frame with the one before, like a Game Boy's LCD, which smooths flickering sprites. SameBoy core only."
+          value={String(frameBlending)}
+          onChange={(event) => {
+            settingsStore.update({ frameBlending: event.target.value === 'true' })
+          }}
+        >
+          {FRAME_BLENDING.map(({ label, value }) => (
+            <option key={label} value={String(value)}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </div>
       <select
         className={styles.select}
         aria-label="Core"

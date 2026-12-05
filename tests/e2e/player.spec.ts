@@ -191,6 +191,9 @@ test('settings change the theme and persist', async ({ page }) => {
   await page.getByRole('combobox', { name: 'Color' }).selectOption({ label: 'Teal' })
   await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(0, 128, 128)')
   await page.getByRole('combobox', { name: 'Screen filter' }).selectOption({ label: 'LCD' })
+  const blending = page.getByRole('combobox', { name: 'Frame blending' })
+  await expect(blending).toHaveValue('true')
+  await blending.selectOption({ label: 'No blending' })
   await page.getByRole('button', { name: 'Back' }).click()
 
   await page.getByText('Mute').click()
@@ -199,6 +202,9 @@ test('settings change the theme and persist', async ({ page }) => {
   await page.reload()
   await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(0, 128, 128)')
   await expect(page.getByRole('checkbox')).toBeChecked()
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await expect(page.getByRole('combobox', { name: 'Frame blending' })).toHaveValue('false')
+  await page.getByRole('button', { name: 'Back' }).click()
   await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute(
     'href',
     /^data:image\/png/,

@@ -61,6 +61,7 @@ export type EmulatorDriver = Pick<
   | 'unload'
   | 'setButtons'
   | 'setVolume'
+  | 'setFrameBlending'
 >
 
 /** Feeds the device's sensors to cartridges that have them. */
@@ -385,6 +386,11 @@ export class PlayerController {
 
   setVolume(volume: number): void {
     this.emulator.setVolume(volume)
+  }
+
+  /** On cores that support it (see EmulatorCore.setFrameBlending). */
+  setFrameBlending(enabled: boolean): void {
+    this.emulator.setFrameBlending(enabled)
   }
 
   // --- Page lifecycle -----------------------------------------------------

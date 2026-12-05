@@ -14,6 +14,9 @@ battery saves and an automatic save state whenever you pause or leave the page.
 - Multi-touch on-screen controls (slide between buttons, press diagonals),
   mouse, keyboard and gamepads
 - 11 colour themes (also used for the home-screen icon), optional LCD grid
+- Frame blending (SameBoy core, on by default): each frame is mixed with the
+  last, as on a real Game Boy's slow LCD, so flickering sprites and
+  alternating-frame transparency look as intended
 - Accessories, using the device's own hardware (SameBoy core):
   - **Tilt** cartridges (MBC7: Kirby Tilt 'n' Tumble, Command Master) read
     the phone's motion sensor; with no sensor, the mouse tilts the screen

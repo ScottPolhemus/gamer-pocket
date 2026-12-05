@@ -152,6 +152,11 @@ export class EmulatorHost {
     )
   }
 
+  /** See EmulatorCore.setFrameBlending. */
+  setFrameBlending(enabled: boolean): void {
+    this.post({ kind: 'notify', method: 'setFrameBlending', params: { enabled } })
+  }
+
   setVolume(volume: number): void {
     this.audio?.setVolume(volume)
   }

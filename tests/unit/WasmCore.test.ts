@@ -303,3 +303,67 @@ describe('accessories (sameboy)', () => {
     expect(core.takePrints()).toHaveLength(0)
   })
 })
+
+describe('frame blending', () => {
+  const found = CORES.find(({ id }) => id === 'sameboy')
+  if (!found) throw new Error('SameBoy core missing')
+  const sameboy = found.module
+
+  /** The red value of column 80 in each row. */
+  function rows(core: WasmCore): number[] {
+    const frame = core.frameBuffer()
+    return Array.from({ length: SCREEN_HEIGHT }, (_, y) => frame[(y * SCREEN_WIDTH + 80) * 4] ?? 0)
+  }
+
+  /** Each frame's rows (see rows()) going from white to light gray (pressing A). */
+  async function fadeToLightGray(blending: boolean): Promise<number[][]> {
+    const core = await WasmCore.create('sameboy', sameboy, { sampleRate: SAMPLE_RATE })
+    core.setFrameBlending(blending)
+    core.loadRom(makeTestRom())
+    core.advance(STARTUP_SECONDS)
+    core.setButtons(BUTTON_BITS.a)
+    const frames: number[][] = []
+    for (let i = 0; i < 5; i++) {
+      expect(core.advance(FRAME_SECONDS)).toBe(1)
+      frames.push(rows(core))
+    }
+    return frames
+  }
+
+  it('is supported by SameBoy only', async () => {
+    for (const { id, module } of CORES) {
+      const core = await WasmCore.create(id, module, { sampleRate: SAMPLE_RATE })
+      expect(core.supportsFrameBlending).toBe(id === 'sameboy')
+    }
+  })
+
+  it('mixes in the previous frame, a third or two thirds on alternate rows', async () => {
+    const white = 255
+    const [lightGray] = (await fadeToLightGray(false)).at(-1) ?? []
+    if (lightGray === undefined) throw new Error('No frame')
+    const values = (frame: number[] | undefined) => [...new Set(frame)].sort((a, b) => a - b)
+
+    // In linear light (gamma 2.2), as SameBoy's shader does it.
+    const mix = (previousShare: number) => {
+      const linear = (value: number) => (value / 255) ** 2.2
+      const mixed = linear(lightGray) * (1 - previousShare) + linear(white) * previousShare
+      return Math.round(mixed ** (1 / 2.2) * 255)
+    }
+    const frames = await fadeToLightGray(true)
+    // The first frame wholly after the change (the one before is split).
+    const blended = frames.find((frame) => values(frame).length === 2)
+    expect(values(blended)).toEqual([mix(1 / 3), mix(2 / 3)])
+    // Alternate rows take a third and two thirds.
+    const [even, odd] = blended ?? []
+    if (even === undefined || odd === undefined) throw new Error('No frame')
+    expect(blended?.every((value, y) => value === (y % 2 ? odd : even))).toBe(true)
+    expect(even).not.toBe(odd)
+    // Then it settles.
+    expect(values(frames.at(-1))).toEqual([lightGray])
+  })
+
+  it('shows frames as they are when off', async () => {
+    const frames = await fadeToLightGray(false)
+    for (const frame of frames.slice(-3)) expect(new Set(frame).size).toBe(1)
+  })
+})

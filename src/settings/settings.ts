@@ -23,6 +23,12 @@ export const SCREEN_FILTERS = [
 ] as const
 export type ScreenFilter = (typeof SCREEN_FILTERS)[number]['value']
 
+/** Whether to blend frames, on cores that can (see EmulatorCore.setFrameBlending). */
+export const FRAME_BLENDING = [
+  { label: 'Blending', value: true },
+  { label: 'No blending', value: false },
+] as const
+
 /** What a Game Boy Camera cartridge sees. */
 export const CAMERA_SOURCES = [
   { label: 'Front camera', value: 'user' },
@@ -34,6 +40,7 @@ export type CameraSource = (typeof CAMERA_SOURCES)[number]['value']
 export interface Settings {
   color: ThemeColor
   screenFilter: ScreenFilter
+  frameBlending: boolean
   muted: boolean
   /** The emulator core new games start on. */
   core: CoreId
@@ -43,6 +50,8 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Settings = {
   color: 'rebeccapurple',
   screenFilter: 'lcd',
+  // SameBoy's own default.
+  frameBlending: true,
   muted: false,
   core: DEFAULT_CORE,
   camera: 'user',
@@ -61,6 +70,7 @@ function parse(raw: string | null): Settings {
     if (SCREEN_FILTERS.some((f) => f.value === stored.screenFilter)) {
       settings.screenFilter = stored.screenFilter as ScreenFilter
     }
+    if (typeof stored.frameBlending === 'boolean') settings.frameBlending = stored.frameBlending
     if (typeof stored.muted === 'boolean') settings.muted = stored.muted
     if (isCoreId(stored.core)) settings.core = stored.core
     if (CAMERA_SOURCES.some((c) => c.value === stored.camera)) {

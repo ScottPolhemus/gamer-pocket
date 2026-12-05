@@ -27,6 +27,7 @@ const cores = new Map<CoreId, Promise<EmulatorCore>>()
 let sampleRate = 48000
 let ctx: OffscreenCanvasRenderingContext2D | null = null
 let audioPort: MessagePort | null = null
+let frameBlending = false
 
 let running = false
 const pacer = new FramePacer()
@@ -145,6 +146,7 @@ const methods: WorkerMethods = {
       core = emulator
     }
     saveRamFirstWrite = null
+    emulator.setFrameBlending(frameBlending)
     emulator.loadRom(rom)
     if (saveRam) emulator.writeSaveRam(saveRam)
     if (state) emulator.loadState(state)
@@ -228,6 +230,10 @@ self.onmessage = (event: MessageEvent<ToWorker>) => {
         break
       case 'setCameraImage':
         if (core?.loaded) core.setCameraImage(message.params.pixels)
+        break
+      case 'setFrameBlending':
+        frameBlending = message.params.enabled
+        core?.setFrameBlending(frameBlending)
         break
     }
     return

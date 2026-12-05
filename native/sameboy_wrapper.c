@@ -13,6 +13,7 @@
  * exact DIV/PPU phase at hand-off, and the Game Boy Color boot ROM's palettes
  * for original Game Boy games, which run on a DMG model here anyway.)
  */
+#include <math.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -103,6 +104,22 @@ static uint32_t s_print_rows;
 static uint8_t s_print_margins; /* Lines fed before (high nibble) and after. */
 static bool s_print_ready;
 
+/*
+ * Frame blending, as SameBoy's own frontends do it by default ("accurate"
+ * mode in Shaders/MasterShader.fsh): each frame is mixed with the last, as
+ * the slow LCD of a real Game Boy (Color) did, so games that flicker sprites
+ * or alternate frames for transparency look as intended. Alternate rows
+ * keep 1/3 and 2/3 of the previous frame, swapping with the frame parity
+ * (GB_is_odd_frame); colours mix in linear light (gamma 2.2).
+ */
+#define BLEND_GAMMA 2.2
+static bool s_blending;
+static bool s_have_previous; /* s_previous holds the last frame. */
+static uint32_t* s_previous;
+static uint32_t* s_blended;
+/* [current << 8 | previous]: 2/3 current + 1/3 previous, gamma-correct. */
+static uint8_t* s_blend_table;
+
 /* ---- libc hooks ------------------------------------------------------- */
 
 /* SameBoy's RTC reads the wall clock through time(); the host sets it. */
@@ -120,9 +137,40 @@ static uint32_t rgb_encode(GB_gameboy_t* gb, uint8_t r, uint8_t g, uint8_t b) {
   return 0xFF000000u | ((uint32_t)b << 16) | ((uint32_t)g << 8) | r;
 }
 
+/* Blends s_frame_buffer (just completed) with s_previous into s_blended. */
+static void blend_frame(void) {
+  const uint8_t* current = (const uint8_t*)s_frame_buffer;
+  const uint8_t* previous = (const uint8_t*)s_previous;
+  uint8_t* out = (uint8_t*)s_blended;
+  bool odd = GB_is_odd_frame(s_gb);
+  for (int y = 0; y < SCREEN_HEIGHT; ++y) {
+    /* Rows showing 2/3 of the current frame: even rows on even frames. */
+    bool mostly_current = ((y & 1) == 0) != odd;
+    int end = (y + 1) * SCREEN_WIDTH * 4;
+    for (int i = y * SCREEN_WIDTH * 4; i < end; i += 4) {
+      for (int c = 0; c < 3; ++c) {
+        uint8_t a = current[i + c], b = previous[i + c];
+        out[i + c] = s_blend_table[mostly_current ? (a << 8 | b) : (b << 8 | a)];
+      }
+      out[i + 3] = 0xFF;
+    }
+  }
+}
+
 static void on_vblank(GB_gameboy_t* gb, GB_vblank_type_t type) {
-  (void)gb, (void)type;
   s_new_frame = true;
+  /* A repeated frame isn't shown by real hardware: keep the last one. */
+  if (!s_blending || type == GB_VBLANK_TYPE_REPEAT) return;
+  if (!s_have_previous) {
+    memcpy(s_previous, s_frame_buffer, SCREEN_WIDTH * SCREEN_HEIGHT * sizeof(uint32_t));
+  }
+  blend_frame();
+  /* The frame just completed becomes the previous one. */
+  uint32_t* swap = s_previous;
+  s_previous = s_frame_buffer;
+  s_frame_buffer = swap;
+  GB_set_pixels_output(gb, s_frame_buffer);
+  s_have_previous = true;
 }
 
 static void on_sample(GB_gameboy_t* gb, GB_sample_t* sample) {
@@ -237,6 +285,7 @@ int gp_new(void* rom, size_t rom_size, uint32_t audio_frequency, uint32_t audio_
   GB_set_color_correction_mode(s_gb, GB_COLOR_CORRECTION_MODERN_BALANCED);
   GB_set_rgb_encode_callback(s_gb, rgb_encode);
   GB_set_pixels_output(s_gb, s_frame_buffer);
+  s_have_previous = false;
   GB_set_vblank_callback(s_gb, on_vblank);
   GB_set_rtc_mode(s_gb, GB_RTC_MODE_SYNC_TO_HOST);
   /* SameBoy emulates switch bounce by default; the touch controls are
@@ -352,8 +401,40 @@ EXPORT(gp_print_image) uint32_t* gp_print_image(void) { return s_print; }
 /* Lines of paper fed before (high nibble) and after (low nibble) printing. */
 EXPORT(gp_print_margins) uint32_t gp_print_margins(void) { return s_print_margins; }
 
-/* RGBA8888, SCREEN_WIDTH x SCREEN_HEIGHT. */
-EXPORT(gp_frame_buffer) void* gp_frame_buffer(void) { return s_frame_buffer; }
+/*
+ * RGBA8888, SCREEN_WIDTH x SCREEN_HEIGHT: the frame being drawn, or with
+ * frame blending, the last frame blended (once there is one).
+ */
+EXPORT(gp_frame_buffer) void* gp_frame_buffer(void) {
+  return s_blending && s_have_previous ? s_blended : s_frame_buffer;
+}
+
+/* Turns frame blending on or off (see s_blending). Returns 0 on success. */
+EXPORT(gp_set_frame_blending) int gp_set_frame_blending(int enabled) {
+  if (enabled && !s_blend_table) {
+    size_t frame_size = SCREEN_WIDTH * SCREEN_HEIGHT * sizeof(uint32_t);
+    s_previous = malloc(frame_size);
+    s_blended = malloc(frame_size);
+    s_blend_table = malloc(256 * 256);
+    if (!s_previous || !s_blended || !s_blend_table) {
+      free(s_previous), free(s_blended), free(s_blend_table);
+      s_previous = s_blended = NULL;
+      s_blend_table = NULL;
+      return 1;
+    }
+    double linear[256];
+    for (int i = 0; i < 256; ++i) linear[i] = pow(i / 255.0, BLEND_GAMMA);
+    for (int a = 0; a < 256; ++a) {
+      for (int b = 0; b < 256; ++b) {
+        double mixed = linear[a] * (2.0 / 3.0) + linear[b] * (1.0 / 3.0);
+        s_blend_table[a << 8 | b] = (uint8_t)(pow(mixed, 1 / BLEND_GAMMA) * 255 + 0.5);
+      }
+    }
+  }
+  s_blending = enabled != 0;
+  s_have_previous = false;
+  return 0;
+}
 
 /* Interleaved stereo float32 output buffer filled by gp_audio_take. */
 EXPORT(gp_audio_out) float* gp_audio_out(void) { return s_audio_out; }
@@ -418,6 +499,7 @@ EXPORT(gp_state_write) int gp_state_write(void* dst, size_t size) {
 
 EXPORT(gp_state_read) int gp_state_read(void* src, size_t size) {
   if (GB_load_state_from_buffer(s_gb, src, size)) return 1;
+  s_have_previous = false;
   /* A loaded state leaves the DMG colours unset (black): rebuild them. */
   GB_set_rgb_encode_callback(s_gb, rgb_encode);
   return 0;

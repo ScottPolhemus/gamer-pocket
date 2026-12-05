@@ -116,6 +116,14 @@ export interface EmulatorCore {
    * camera (noise). Ignored by other cartridges and cores.
    */
   setCameraImage(pixels: Uint8Array | null): void
+  /** Whether the core can blend frames (see setFrameBlending). */
+  readonly supportsFrameBlending: boolean
+  /**
+   * Blends each frame shown with the one before, as the slow LCDs of real
+   * Game Boys did (smoothing flickering sprites). Ignored by cores that don't
+   * support it.
+   */
+  setFrameBlending(enabled: boolean): void
   /**
    * Strips printed on the Game Boy Printer (always connected to the link
    * port) since the previous call. Empty for cores without accessories.

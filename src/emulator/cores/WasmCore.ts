@@ -42,6 +42,8 @@ interface CoreExports {
   gp_print_take?(): number
   gp_print_image?(): number
   gp_print_margins?(): number
+  /** SameBoy: frame blending (see native/sameboy_wrapper.c). 0 on success. */
+  gp_set_frame_blending?(enabled: number): number
 }
 
 export interface WasmCoreOptions {
@@ -201,6 +203,15 @@ export class WasmCore implements EmulatorCore {
       this.bytes(wasm.gp_camera_image(), size).set(pixels)
     }
     wasm.gp_camera_enable(pixels ? 1 : 0)
+  }
+
+  get supportsFrameBlending(): boolean {
+    return this.wasm.gp_set_frame_blending !== undefined
+  }
+
+  setFrameBlending(enabled: boolean): void {
+    // Fails (staying off) only if out of memory.
+    this.wasm.gp_set_frame_blending?.(enabled ? 1 : 0)
   }
 
   get saveRamSize(): number {
