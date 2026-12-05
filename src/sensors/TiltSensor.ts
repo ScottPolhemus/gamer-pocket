@@ -159,11 +159,13 @@ export class TiltSensor {
       await new Promise((resolve) => this.target.setTimeout(resolve, SENSOR_TIMEOUT_MS))
     }
     if (stale()) return
-    const { onNotice } = this.options
-    if (!granted) onNotice?.('Motion access was denied, so tilting won’t work')
-    else if (this.target.matchMedia('(hover: hover)').matches) {
-      onNotice?.('No tilt sensor: tilt with the mouse over the screen, or a right stick')
-    } else onNotice?.('This device has no tilt sensor')
+    // The mouse and a gamepad's right stick work either way.
+    const fallback = this.target.matchMedia('(hover: hover)').matches
+      ? 'tilt with the mouse over the screen, or a right stick'
+      : 'tilt with a controller’s right stick'
+    this.options.onNotice?.(
+      granted ? `No tilt sensor: ${fallback}` : `Motion access was denied: ${fallback}`,
+    )
   }
 }
 
