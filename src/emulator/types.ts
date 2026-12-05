@@ -40,6 +40,10 @@ export function supportsAccessories(id: CoreId): boolean {
 export const SCREEN_WIDTH = 160
 export const SCREEN_HEIGHT = 144
 
+/** The Game Boy Camera's image size. */
+export const CAMERA_WIDTH = 128
+export const CAMERA_HEIGHT = 112
+
 export const BUTTONS = ['right', 'left', 'up', 'down', 'a', 'b', 'select', 'start'] as const
 export type ButtonName = (typeof BUTTONS)[number]
 
@@ -95,6 +99,12 @@ export interface EmulatorCore {
    * by cores without accessory support.
    */
   setAccelerometer(x: number, y: number): void
+  /**
+   * What a Game Boy Camera cartridge's sensor sees: CAMERA_WIDTH ×
+   * CAMERA_HEIGHT luminance bytes (0 dark, 255 bright), or null for no
+   * camera (noise). Ignored by other cartridges and cores.
+   */
+  setCameraImage(pixels: Uint8Array | null): void
 
   /** Size of battery-backed cartridge RAM, or 0 if the cartridge has none. */
   readonly saveRamSize: number

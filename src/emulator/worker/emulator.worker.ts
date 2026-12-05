@@ -221,6 +221,9 @@ self.onmessage = (event: MessageEvent<ToWorker>) => {
       case 'setAccelerometer':
         core?.setAccelerometer(message.params.x, message.params.y)
         break
+      case 'setCameraImage':
+        if (core?.loaded) core.setCameraImage(message.params.pixels)
+        break
     }
     return
   }

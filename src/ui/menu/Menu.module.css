@@ -93,6 +93,10 @@
     margin-left: 0;
     margin-right: 0.25rem;
   }
+
+  & .select {
+    margin-left: 0.25rem;
+  }
 }
 
 .hiddenInput {

@@ -142,6 +142,14 @@ export class EmulatorHost {
     this.post({ kind: 'notify', method: 'setAccelerometer', params: { x, y } })
   }
 
+  /** See EmulatorCore.setCameraImage. The buffer is transferred. */
+  setCameraImage(pixels: Uint8Array<ArrayBuffer> | null): void {
+    this.post(
+      { kind: 'notify', method: 'setCameraImage', params: { pixels } },
+      pixels ? [pixels.buffer] : [],
+    )
+  }
+
   setVolume(volume: number): void {
     this.audio?.setVolume(volume)
   }

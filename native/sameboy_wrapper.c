@@ -43,6 +43,8 @@ enum {
 #define SCREEN_WIDTH 160
 #define SCREEN_HEIGHT 144
 #define CHANNELS 2
+#define CAMERA_WIDTH 128
+#define CAMERA_HEIGHT 112
 
 /*
  * ld sp,$fffe; sound on (NR52, NR51, NR50); BGP=$fc; LCDC=$91;
@@ -91,6 +93,8 @@ static uint64_t s_ticks8; /* 8 MHz ticks since power-on. */
 static uint8_t* s_ram_shadow;
 static size_t s_ram_shadow_size;
 static double s_time;
+/* What the Game Boy Camera's sensor sees: luminance, 0 (dark) to 255. */
+static uint8_t s_camera_image[CAMERA_WIDTH * CAMERA_HEIGHT];
 
 /* ---- libc hooks ------------------------------------------------------- */
 
@@ -120,6 +124,11 @@ static void on_sample(GB_gameboy_t* gb, GB_sample_t* sample) {
   s_audio[s_audio_count * 2] = sample->left;
   s_audio[s_audio_count * 2 + 1] = sample->right;
   s_audio_count++;
+}
+
+static uint8_t camera_pixel(GB_gameboy_t* gb, uint8_t x, uint8_t y) {
+  (void)gb;
+  return s_camera_image[y * CAMERA_WIDTH + x];
 }
 
 static void load_boot_rom(GB_gameboy_t* gb, GB_boot_rom_t type) {
@@ -199,6 +208,9 @@ int gp_new(void* rom, size_t rom_size, uint32_t audio_frequency, uint32_t audio_
   /* SameBoy emulates switch bounce by default; the touch controls are
    * already clean, and the other cores don't. */
   GB_set_emulate_joypad_bouncing(s_gb, false);
+  /* The Game Boy Camera sees noise until gp_camera_enable(1). Its busy time
+   * is emulated: with no update request callback, SameBoy waits as long as
+   * the real sensor would, and images are always ready. */
 
   free(s_audio);
   free(s_audio_out);
@@ -271,6 +283,18 @@ EXPORT(gp_set_buttons) void gp_set_buttons(uint32_t buttons) {
  */
 EXPORT(gp_set_accelerometer) void gp_set_accelerometer(double x, double y) {
   if (s_gb) GB_set_accelerometer_values(s_gb, x, y);
+}
+
+/*
+ * Game Boy Camera: the host writes CAMERA_WIDTH x CAMERA_HEIGHT luminance
+ * bytes to gp_camera_image(), then enables it. The cartridge's gain,
+ * exposure, edge enhancement and dithering are applied by SameBoy.
+ */
+EXPORT(gp_camera_image) uint8_t* gp_camera_image(void) { return s_camera_image; }
+
+/* 1: the sensor sees gp_camera_image(); 0: noise, as with no camera. */
+EXPORT(gp_camera_enable) void gp_camera_enable(uint32_t enabled) {
+  if (s_gb) GB_set_camera_get_pixel_callback(s_gb, enabled ? camera_pixel : NULL);
 }
 
 /* RGBA8888, SCREEN_WIDTH x SCREEN_HEIGHT. */

@@ -1,5 +1,12 @@
 import { parseCartridgeHeader } from '../cartridge.ts'
-import { SCREEN_HEIGHT, SCREEN_WIDTH, type CoreId, type EmulatorCore } from '../types.ts'
+import {
+  CAMERA_HEIGHT,
+  CAMERA_WIDTH,
+  SCREEN_HEIGHT,
+  SCREEN_WIDTH,
+  type CoreId,
+  type EmulatorCore,
+} from '../types.ts'
 
 /**
  * The C API shared by the core modules: sameboy.wasm
@@ -29,6 +36,8 @@ interface CoreExports {
   gp_set_time?(unixSeconds: number): void
   /** SameBoy: accessories (see native/sameboy_wrapper.c). */
   gp_set_accelerometer?(x: number, y: number): void
+  gp_camera_image?(): number
+  gp_camera_enable?(enabled: number): void
 }
 
 export interface WasmCoreOptions {
@@ -158,6 +167,17 @@ export class WasmCore implements EmulatorCore {
 
   setAccelerometer(x: number, y: number): void {
     this.wasm.gp_set_accelerometer?.(x, y)
+  }
+
+  setCameraImage(pixels: Uint8Array | null): void {
+    const { wasm } = this
+    if (!wasm.gp_camera_image || !wasm.gp_camera_enable) return
+    if (pixels) {
+      const size = CAMERA_WIDTH * CAMERA_HEIGHT
+      if (pixels.length !== size) throw new Error('Camera images must be 128x112')
+      this.bytes(wasm.gp_camera_image(), size).set(pixels)
+    }
+    wasm.gp_camera_enable(pixels ? 1 : 0)
   }
 
   get saveRamSize(): number {

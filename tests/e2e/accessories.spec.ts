@@ -1,7 +1,16 @@
 import type { Page } from '@playwright/test'
 
-import { makeTiltTestRom } from '../fixtures/testRom.ts'
-import { addTestRom, expect, expectShade, openApp, screen, SHADES, test } from './helpers.ts'
+import { makeCameraTestRom, makeTiltTestRom } from '../fixtures/testRom.ts'
+import {
+  addTestRom,
+  expect,
+  expectShade,
+  openApp,
+  screen,
+  SHADES,
+  tapScreen,
+  test,
+} from './helpers.ts'
 
 test.beforeEach(async ({ page, core }) => {
   await openApp(page, core)
@@ -47,4 +56,72 @@ test('without a tilt sensor, the mouse tilts the cartridge', async ({ page, isMo
   await expectShade(page, SHADES.white)
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
   await expectShade(page, SHADES.lightGray)
+})
+
+/**
+ * Replaces the camera with a canvas of one grey level, set by
+ * window.setCameraBrightness(value). Records the facing mode last asked for.
+ */
+async function stubCamera(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 320
+    canvas.height = 240
+    const context = canvas.getContext('2d')
+    let brightness = 224
+    const w = window as unknown as Record<string, unknown>
+    w.setCameraBrightness = (value: number) => {
+      brightness = value
+    }
+    setInterval(() => {
+      if (!context) return
+      context.fillStyle = `rgb(${brightness} ${brightness} ${brightness})`
+      context.fillRect(0, 0, canvas.width, canvas.height)
+    }, 30)
+    navigator.mediaDevices.getUserMedia = (constraints) => {
+      const video = constraints?.video
+      w.cameraFacing = typeof video === 'object' ? JSON.stringify(video.facingMode ?? null) : null
+      w.cameraOpen = true
+      const stream = canvas.captureStream(30)
+      for (const track of stream.getTracks()) {
+        const stop = track.stop.bind(track)
+        track.stop = () => {
+          w.cameraOpen = false
+          stop()
+        }
+      }
+      return Promise.resolve(stream)
+    }
+  })
+}
+
+test('the camera feeds the Game Boy Camera, while playing only', async ({ page, core }) => {
+  await stubCamera(page)
+  await openApp(page, core) // Again, now with the stub.
+  await addTestRom(page, makeCameraTestRom())
+  await page.getByRole('button', { name: 'Start' }).click()
+  await expect(screen(page)).toHaveAttribute('data-status', 'running')
+
+  await expectShade(page, SHADES.white)
+  await page.evaluate(() => {
+    ;(window as unknown as { setCameraBrightness: (v: number) => void }).setCameraBrightness(32)
+  })
+  await expectShade(page, SHADES.black)
+  expect(
+    await page.evaluate(() => (window as unknown as Record<string, unknown>).cameraFacing),
+  ).toBe(JSON.stringify({ ideal: 'user' }))
+
+  // Pausing turns the camera off; the pause menu picks the camera.
+  await tapScreen(page)
+  await expect(screen(page)).toHaveAttribute('data-status', 'paused')
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as Record<string, unknown>).cameraOpen))
+    .toBe(false)
+  await page.getByRole('combobox', { name: 'Camera' }).selectOption('Back camera')
+  await tapScreen(page)
+  await expect(screen(page)).toHaveAttribute('data-status', 'running')
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as Record<string, unknown>).cameraFacing))
+    .toBe(JSON.stringify({ ideal: 'environment' }))
+  await expectShade(page, SHADES.black)
 })

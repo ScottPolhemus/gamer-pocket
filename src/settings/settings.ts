@@ -23,12 +23,21 @@ export const SCREEN_FILTERS = [
 ] as const
 export type ScreenFilter = (typeof SCREEN_FILTERS)[number]['value']
 
+/** What a Game Boy Camera cartridge sees. */
+export const CAMERA_SOURCES = [
+  { label: 'Front camera', value: 'user' },
+  { label: 'Back camera', value: 'environment' },
+  { label: 'No camera', value: 'off' },
+] as const
+export type CameraSource = (typeof CAMERA_SOURCES)[number]['value']
+
 export interface Settings {
   color: ThemeColor
   screenFilter: ScreenFilter
   muted: boolean
   /** The emulator core new games start on. */
   core: CoreId
+  camera: CameraSource
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -36,6 +45,7 @@ export const DEFAULT_SETTINGS: Settings = {
   screenFilter: 'lcd',
   muted: false,
   core: DEFAULT_CORE,
+  camera: 'user',
 }
 
 const STORAGE_KEY = 'gamer-pocket:settings'
@@ -53,6 +63,9 @@ function parse(raw: string | null): Settings {
     }
     if (typeof stored.muted === 'boolean') settings.muted = stored.muted
     if (isCoreId(stored.core)) settings.core = stored.core
+    if (CAMERA_SOURCES.some((c) => c.value === stored.camera)) {
+      settings.camera = stored.camera as CameraSource
+    }
   } catch {
     // Fall back to defaults.
   }

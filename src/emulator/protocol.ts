@@ -53,6 +53,8 @@ export interface WorkerNotifications {
   setButtons: { mask: number }
   /** See EmulatorCore.setAccelerometer. */
   setAccelerometer: { x: number; y: number }
+  /** See EmulatorCore.setCameraImage. */
+  setCameraImage: { pixels: Uint8Array<ArrayBuffer> | null }
 }
 
 export type WorkerEvent =

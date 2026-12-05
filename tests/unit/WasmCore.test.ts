@@ -2,9 +2,17 @@ import { readFile } from 'node:fs/promises'
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import { WasmCore } from '../../src/emulator/cores/WasmCore.ts'
-import { BUTTON_BITS, SCREEN_HEIGHT, SCREEN_WIDTH, type CoreId } from '../../src/emulator/types.ts'
+import {
+  BUTTON_BITS,
+  CAMERA_HEIGHT,
+  CAMERA_WIDTH,
+  SCREEN_HEIGHT,
+  SCREEN_WIDTH,
+  type CoreId,
+} from '../../src/emulator/types.ts'
 import {
   CARTRIDGE_MBC3_TIMER_RAM_BATTERY,
+  makeCameraTestRom,
   makeTestRom,
   makeTiltTestRom,
 } from '../fixtures/testRom.ts'
@@ -222,5 +230,25 @@ describe('accessories (sameboy)', () => {
     core.setAccelerometer(-1, 0)
     core.advance(FRAME_SECONDS * 3)
     expect(firstPixel(core)).toEqual(shade(85))
+  })
+
+  it('shows camera images to Game Boy Camera cartridges', async () => {
+    const core = await WasmCore.create('sameboy', sameboy.module, { sampleRate: SAMPLE_RATE })
+    core.loadRom(makeCameraTestRom())
+    const image = (value: number) => new Uint8Array(CAMERA_WIDTH * CAMERA_HEIGHT).fill(value)
+
+    for (const [value, expected] of [
+      [224, 255],
+      [160, 170],
+      [96, 85],
+      [32, 0],
+    ] as const) {
+      core.setCameraImage(image(value))
+      core.advance(FRAME_SECONDS * 3)
+      expect(firstPixel(core)).toEqual(shade(expected))
+    }
+    expect(() => {
+      core.setCameraImage(new Uint8Array(10))
+    }).toThrow(/128x112/)
   })
 })

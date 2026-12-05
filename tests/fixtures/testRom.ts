@@ -92,6 +92,46 @@ export function makeTiltTestRom(): Uint8Array<ArrayBuffer> {
   return makeRom(TILT_PROGRAM, CARTRIDGE_MBC7, 0x00)
 }
 
+export const CARTRIDGE_POCKET_CAMERA = 0xfc
+
+// prettier-ignore
+const CAMERA_PROGRAM = [
+  0x3e, 0x0a, 0xea, 0x00, 0x00, // 0150 ld a, $0a / ld ($0000), a  ; enable RAM
+  0x3e, 0x10, 0xea, 0x00, 0x40, // 0155 ld a, $10 / ld ($4000), a  ; map registers
+  0x21, 0x01, 0xa0,             // 015a ld hl, $a001
+  0x3e, 0x04, 0x22,             // 015d ld a, $04 / ld (hl+), a    ; gain 1, no edges
+  0x3e, 0x10, 0x22,             // 0160 ld a, $10 / ld (hl+), a    ; exposure $1000:
+  0xaf, 0x22, 0x22, 0x22,       // 0163 xor a / ld (hl+), a x3     ; unscaled
+  0x06, 0x10,                   // 0167 ld b, 16
+  // thresholds:                   ; the dithering matrix, uniform: 3 levels
+  0x3e, 0x40, 0x22,             // 0169 ld a, $40 / ld (hl+), a
+  0x3e, 0x80, 0x22,             // 016c ld a, $80 / ld (hl+), a
+  0x3e, 0xc0, 0x22,             // 016f ld a, $c0 / ld (hl+), a
+  0x05,                         // 0172 dec b
+  0x20, 0xf4,                   // 0173 jr nz, thresholds
+  0xaf, 0xea, 0x00, 0x40,       // 0175 xor a / ld ($4000), a      ; RAM bank 0
+  // loop:
+  0xfa, 0x00, 0xa1,             // 0179 ld a, ($a100)              ; first pixel row
+  0x47,                         // 017c ld b, a                    ; (low bitplane)
+  0xfa, 0x01, 0xa1,             // 017d ld a, ($a101)              ; (high bitplane)
+  0xe6, 0x02,                   // 0180 and $02
+  0x4f,                         // 0182 ld c, a
+  0x78,                         // 0183 ld a, b
+  0xe6, 0x01,                   // 0184 and $01
+  0xb1,                         // 0186 or c                       ; pixel's colour
+  0xe0, 0x47,                   // 0187 ldh ($47), a               ; BGP
+  0x18, 0xee,                   // 0189 jr loop
+]
+
+/**
+ * A Game Boy Camera ROM that shows the colour of the camera image's top-left
+ * pixels: white above 192, light gray above 128, dark gray above 64, else
+ * black (for sensor values 0-255, unscaled).
+ */
+export function makeCameraTestRom(): Uint8Array<ArrayBuffer> {
+  return makeRom(CAMERA_PROGRAM, CARTRIDGE_POCKET_CAMERA, 0x04)
+}
+
 function makeRom(
   program: readonly number[],
   cartridgeType: number,

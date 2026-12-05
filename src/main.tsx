@@ -30,6 +30,7 @@ try {
 
   const sensors = new Sensors({
     emulator,
+    camera: () => settingsStore.get().camera,
     onNotice: (message) => {
       controller.showNotice(message)
     },
