@@ -28,11 +28,11 @@ export async function openApp(page: Page, core: CoreId): Promise<void> {
   await expect(page.getByRole('button', { name: 'Add ROM File' })).toBeVisible()
 }
 
-export async function addTestRom(page: Page): Promise<void> {
+export async function addTestRom(page: Page, rom = makeTestRom()): Promise<void> {
   await page.getByLabel('Add ROM File').setInputFiles({
     name: 'gptest.gb',
     mimeType: 'application/octet-stream',
-    buffer: Buffer.from(makeTestRom()),
+    buffer: Buffer.from(rom),
   })
   await expect(page.getByRole('button', { name: 'Start' })).toBeVisible()
 }

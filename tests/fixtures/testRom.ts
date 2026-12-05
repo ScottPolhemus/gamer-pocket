@@ -63,6 +63,40 @@ export const CARTRIDGE_MBC1_RAM_BATTERY = 0x03
 export const CARTRIDGE_MBC3_TIMER_RAM_BATTERY = 0x10
 
 export function makeTestRom(cartridgeType = CARTRIDGE_MBC1_RAM_BATTERY): Uint8Array<ArrayBuffer> {
+  return makeRom(PROGRAM, cartridgeType)
+}
+
+export const CARTRIDGE_MBC7 = 0x22
+
+// prettier-ignore
+const TILT_PROGRAM = [
+  0x3e, 0x0a, 0xea, 0x00, 0x00, // 0150 ld a, $0a / ld ($0000), a  ; enable RAM
+  0x3e, 0x40, 0xea, 0x00, 0x40, // 0155 ld a, $40 / ld ($4000), a  ; and the sensor
+  // loop:
+  0x3e, 0x55, 0xea, 0x00, 0xa0, // 015a ld a, $55 / ld ($a000), a  ; latch the
+  0x3e, 0xaa, 0xea, 0x10, 0xa0, // 015f ld a, $aa / ld ($a010), a  ; accelerometer
+  0xfa, 0x20, 0xa0,             // 0164 ld a, ($a020)              ; X, low byte
+  0xcb, 0x37,                   // 0167 swap a
+  0xe6, 0x03,                   // 0169 and $03
+  0xe0, 0x47,                   // 016b ldh ($47), a               ; BGP
+  0x18, 0xeb,                   // 016d jr loop
+]
+
+/**
+ * An MBC7 ROM that shows the accelerometer's X reading as the screen
+ * colour: bits 4-5 of the latched value $81D0 + $70 * x, so white when
+ * tilted right (x = 1), light gray when level and dark gray when tilted left
+ * (x = -1).
+ */
+export function makeTiltTestRom(): Uint8Array<ArrayBuffer> {
+  return makeRom(TILT_PROGRAM, CARTRIDGE_MBC7, 0x00)
+}
+
+function makeRom(
+  program: readonly number[],
+  cartridgeType: number,
+  ramSize = 0x02,
+): Uint8Array<ArrayBuffer> {
   const rom = new Uint8Array(ROM_SIZE)
 
   // Entry point: nop; jp $0150
@@ -75,7 +109,7 @@ export function makeTestRom(cartridgeType = CARTRIDGE_MBC1_RAM_BATTERY): Uint8Ar
   rom[0x143] = 0x00 // DMG only
   rom[0x147] = cartridgeType
   rom[0x148] = 0x00 // 32 KiB ROM
-  rom[0x149] = 0x02 // 8 KiB RAM
+  rom[0x149] = ramSize // 0x02: 8 KiB
 
   // Header checksum
   let checksum = 0
@@ -84,6 +118,6 @@ export function makeTestRom(cartridgeType = CARTRIDGE_MBC1_RAM_BATTERY): Uint8Ar
   }
   rom[0x14d] = checksum
 
-  rom.set(PROGRAM, 0x150)
+  rom.set(program, 0x150)
   return rom
 }

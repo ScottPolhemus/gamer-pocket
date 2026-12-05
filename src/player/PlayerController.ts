@@ -1,6 +1,17 @@
-import { InvalidRomError, sha256Hex } from '../emulator/cartridge.ts'
+import {
+  InvalidRomError,
+  parseCartridgeHeader,
+  sha256Hex,
+  type CartridgeSensor,
+} from '../emulator/cartridge.ts'
 import type { EmulatorHost } from '../emulator/EmulatorHost.ts'
-import { DEFAULT_CORE, isCoreId, type CoreId } from '../emulator/types.ts'
+import {
+  ACCESSORY_CORE,
+  DEFAULT_CORE,
+  isCoreId,
+  supportsAccessories,
+  type CoreId,
+} from '../emulator/types.ts'
 import { BUILT_IN_GAMES, type CatalogEntry } from './catalog.ts'
 import type { GameLibrary } from './GameLibrary.ts'
 
@@ -28,7 +39,11 @@ export interface PlayerState {
   hasSaveState: boolean
   /** The selected game has battery save data. */
   hasSaveRam: boolean
+  /** A sensor in the selected game's cartridge (tilt or camera). */
+  sensor: CartridgeSensor | null
   error: string | null
+  /** A brief message shown over the screen, even while playing. */
+  notice: string | null
 }
 
 /** The parts of EmulatorHost the controller uses (a seam for tests). */
@@ -45,19 +60,35 @@ export type EmulatorDriver = Pick<
   | 'setVolume'
 >
 
+/** Feeds the device's sensors to cartridges that have them. */
+export interface SensorDriver {
+  /**
+   * Asks for access to the sensor where the browser requires it. Called
+   * while handling the user gesture that starts or resumes the game.
+   */
+  requestPermission(sensor: CartridgeSensor): void
+  /** Starts feeding `sensor` to the emulator; null stops all sensors. */
+  activate(sensor: CartridgeSensor | null): void
+}
+
 export interface PlayerControllerOptions {
   emulator: EmulatorDriver
+  sensors?: SensorDriver
   library: GameLibrary
   /** Remembers the last game played. Defaults to localStorage. */
   storage?: Storage
   catalog?: readonly CatalogEntry[]
   /** Base URL for relative catalog URLs. */
   baseUrl?: string
-  /** The core to start games on. Saved games resume on the core that saved them. */
+  /**
+   * The core to start games on. Saved games resume on the core that saved
+   * them; games with sensor cartridges need a core with accessory support.
+   */
   core?: () => CoreId
 }
 
 const LAST_GAME_KEY = 'gamer-pocket:last-game'
+const NOTICE_MS = 4000
 
 const INITIAL_STATE: PlayerState = {
   status: 'idle',
@@ -65,7 +96,9 @@ const INITIAL_STATE: PlayerState = {
   game: null,
   hasSaveState: false,
   hasSaveRam: false,
+  sensor: null,
   error: null,
+  notice: null,
 }
 
 function errorMessage(error: unknown): string {
@@ -85,6 +118,7 @@ export class PlayerController {
   private readonly catalog: readonly CatalogEntry[]
   private readonly baseUrl: string
   private readonly core: () => CoreId
+  private readonly sensors: SensorDriver | null
 
   private state: PlayerState = INITIAL_STATE
   private readonly listeners = new Set<() => void>()
@@ -100,6 +134,9 @@ export class PlayerController {
   private suspended = false
   /** Battery RAM writes in flight; awaited before reading SRAM back. */
   private saveRamWrites: Promise<void> = Promise.resolve()
+  /** The sensor currently fed to the emulator. */
+  private activeSensor: CartridgeSensor | null = null
+  private noticeTimer: ReturnType<typeof setTimeout> | undefined
 
   constructor(options: PlayerControllerOptions) {
     this.emulator = options.emulator
@@ -108,6 +145,7 @@ export class PlayerController {
     this.catalog = options.catalog ?? BUILT_IN_GAMES
     this.baseUrl = options.baseUrl ?? document.baseURI
     this.core = options.core ?? (() => DEFAULT_CORE)
+    this.sensors = options.sensors ?? null
 
     this.emulator.setEventHandlers({
       onSaveRam: (data) => {
@@ -131,6 +169,7 @@ export class PlayerController {
 
   private setState(patch: Partial<PlayerState>): void {
     this.state = { ...this.state, ...patch }
+    this.syncSensors()
     for (const listener of this.listeners) listener()
   }
 
@@ -150,7 +189,7 @@ export class PlayerController {
       ])
       if (!game || !saved || !rom) return
 
-      this.rom = rom
+      this.setRom(rom)
       await this.emulator.showImage(saved.screenshot)
       this.setState({
         status: 'paused',
@@ -165,13 +204,14 @@ export class PlayerController {
     return this.action(async () => {
       await this.closeSession()
       if (!id) {
+        this.setRom(null)
         this.setState({ status: 'idle', game: null, hasSaveState: false, hasSaveRam: false })
         return
       }
 
       const option = this.state.games.find((g) => g.id === id) ?? { id, title: '…' }
       this.setState({ status: 'loading', game: option, error: null })
-      this.rom = (await this.library.getRom(id)) ?? (await this.downloadCatalogGame(id))
+      this.setRom((await this.library.getRom(id)) ?? (await this.downloadCatalogGame(id)))
       await this.refreshGames()
       const [hasSaveState, saveRam] = await Promise.all([
         this.library.hasSaveState(id),
@@ -194,11 +234,12 @@ export class PlayerController {
 
   /** Starts the selected game from power-on (battery saves are kept). */
   start(): Promise<void> {
+    this.requestSensorPermission()
     return this.action(async () => {
       const { id } = this.requireGame()
       const rom = this.requireRom()
       const saveRam = await this.readSaveRam(id)
-      await this.emulator.load({ core: this.core(), rom, saveRam })
+      await this.emulator.load({ core: this.newSessionCore(), rom, saveRam })
       this.liveGameId = id
       await this.play()
     })
@@ -206,6 +247,7 @@ export class PlayerController {
 
   /** Continues the live session, or restores the saved state. */
   resume(): Promise<void> {
+    this.requestSensorPermission()
     return this.action(async () => {
       if (this.state.status === 'paused' && this.liveGameId) {
         await this.play()
@@ -219,12 +261,12 @@ export class PlayerController {
         this.readSaveRam(id),
       ])
       // A state can only be restored by the core that saved it.
-      const core = saved && isCoreId(saved.coreId) ? saved.coreId : this.core()
+      const core = saved && isCoreId(saved.coreId) ? saved.coreId : this.newSessionCore()
       try {
         await this.emulator.load({ core, rom, saveRam, state: saved?.state })
       } catch (error) {
         // e.g. a state saved by an older, incompatible version of the core.
-        await this.emulator.load({ core: this.core(), rom, saveRam })
+        await this.emulator.load({ core: this.newSessionCore(), rom, saveRam })
         this.setState({ error: `Couldn't restore the saved game (${errorMessage(error)}).` })
       }
       this.liveGameId = id
@@ -262,7 +304,7 @@ export class PlayerController {
       }
       await this.closeSession()
       await this.emulator.showImage(null)
-      this.rom = null
+      this.setRom(null)
       this.storage.removeItem(LAST_GAME_KEY)
       this.setState({ status: 'idle', game: null, hasSaveState: false, hasSaveRam: false })
     })
@@ -293,6 +335,15 @@ export class PlayerController {
     this.setState({ error: null })
   }
 
+  /** Shows a brief message over the screen. */
+  showNotice(notice: string): void {
+    clearTimeout(this.noticeTimer)
+    this.setState({ notice })
+    this.noticeTimer = setTimeout(() => {
+      this.setState({ notice: null })
+    }, NOTICE_MS)
+  }
+
   /** Joypad input; applied immediately rather than queued. */
   setButtons(mask: number): void {
     this.buttons = mask
@@ -311,6 +362,7 @@ export class PlayerController {
     const onHide = () => {
       if (this.state.status !== 'running' || this.suspended) return
       this.suspended = true
+      this.syncSensors()
       void this.enqueue(async () => {
         await this.emulator.stop()
         await this.saveSnapshot()
@@ -319,6 +371,7 @@ export class PlayerController {
     const onShow = () => {
       if (!this.suspended) return
       this.suspended = false
+      this.syncSensors()
       void this.enqueue(async () => {
         if (this.state.status === 'running') await this.emulator.run()
       })
@@ -378,6 +431,32 @@ export class PlayerController {
     if (game) this.storage.setItem(LAST_GAME_KEY, game.id)
     this.suspended = false
     this.setState({ status: 'running' })
+  }
+
+  /** Sensors run only while the game is on screen and running. */
+  private syncSensors(): void {
+    const { status, sensor } = this.state
+    const active = status === 'running' && !this.suspended ? sensor : null
+    if (active === this.activeSensor) return
+    this.activeSensor = active
+    this.sensors?.activate(active)
+  }
+
+  /** Called synchronously from actions that may start play (user gestures). */
+  private requestSensorPermission(): void {
+    const { sensor } = this.state
+    if (sensor) this.sensors?.requestPermission(sensor)
+  }
+
+  private setRom(rom: Uint8Array<ArrayBuffer> | null): void {
+    this.rom = rom
+    this.setState({ sensor: rom ? parseCartridgeHeader(rom).sensor : null })
+  }
+
+  /** The core for a fresh session of the selected game. */
+  private newSessionCore(): CoreId {
+    const core = this.core()
+    return this.state.sensor && !supportsAccessories(core) ? ACCESSORY_CORE : core
   }
 
   private async saveSnapshot(): Promise<void> {

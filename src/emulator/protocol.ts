@@ -51,6 +51,8 @@ export type MethodName = keyof WorkerMethods
 /** Fire-and-forget messages (no response), for high-frequency input. */
 export interface WorkerNotifications {
   setButtons: { mask: number }
+  /** See EmulatorCore.setAccelerometer. */
+  setAccelerometer: { x: number; y: number }
 }
 
 export type WorkerEvent =

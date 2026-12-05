@@ -137,6 +137,11 @@ export class EmulatorHost {
     this.post({ kind: 'notify', method: 'setButtons', params: { mask } })
   }
 
+  /** See EmulatorCore.setAccelerometer. */
+  setAccelerometer(x: number, y: number): void {
+    this.post({ kind: 'notify', method: 'setAccelerometer', params: { x, y } })
+  }
+
   setVolume(volume: number): void {
     this.audio?.setVolume(volume)
   }

@@ -214,7 +214,14 @@ let queue: Promise<unknown> = Promise.resolve()
 self.onmessage = (event: MessageEvent<ToWorker>) => {
   const message = event.data
   if (message.kind === 'notify') {
-    core?.setButtons(message.params.mask)
+    switch (message.method) {
+      case 'setButtons':
+        core?.setButtons(message.params.mask)
+        break
+      case 'setAccelerometer':
+        core?.setAccelerometer(message.params.x, message.params.y)
+        break
+    }
     return
   }
 

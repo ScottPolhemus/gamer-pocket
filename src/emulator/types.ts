@@ -13,19 +13,28 @@
 /**
  * The emulator cores the app ships, in menu order:
  * - SameBoy (the default): the most accurate, especially for Game Boy Color.
+ *   The only core wired to the device's sensors (the Game Boy Camera and
+ *   MBC7 accelerometer cartridges) and to the Game Boy Printer.
  * - binjgb: the smallest and fastest; suits embeds where size matters most.
  * - mGBA: kept for its Game Boy Advance core, should the app support GBA.
  */
 export const CORES = [
-  { id: 'sameboy', label: 'SameBoy' },
-  { id: 'binjgb', label: 'binjgb' },
-  { id: 'mgba', label: 'mGBA' },
+  { id: 'sameboy', label: 'SameBoy', accessories: true },
+  { id: 'binjgb', label: 'binjgb', accessories: false },
+  { id: 'mgba', label: 'mGBA', accessories: false },
 ] as const
 export type CoreId = (typeof CORES)[number]['id']
 export const DEFAULT_CORE: CoreId = 'sameboy'
 
 export function isCoreId(value: unknown): value is CoreId {
   return CORES.some((core) => core.id === value)
+}
+
+/** The core games with sensor cartridges run on when another is selected. */
+export const ACCESSORY_CORE: CoreId = 'sameboy'
+
+export function supportsAccessories(id: CoreId): boolean {
+  return CORES.some((core) => core.id === id && core.accessories)
 }
 
 export const SCREEN_WIDTH = 160
@@ -80,6 +89,12 @@ export interface EmulatorCore {
   takeAudio(): Float32Array<ArrayBuffer>
 
   setButtons(mask: number): void
+  /**
+   * The tilt of an MBC7 cartridge's accelerometer, in g (see
+   * native/sameboy_wrapper.c for the axes). Ignored by other cartridges and
+   * by cores without accessory support.
+   */
+  setAccelerometer(x: number, y: number): void
 
   /** Size of battery-backed cartridge RAM, or 0 if the cartridge has none. */
   readonly saveRamSize: number

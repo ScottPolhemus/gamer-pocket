@@ -8,7 +8,7 @@ const INTERACTIVE = 'button, select, input, label, a'
 
 export function Screen({ children }: { children: ReactNode }) {
   const { controller, screen } = usePlayerServices()
-  const { status } = usePlayerState()
+  const { status, notice } = usePlayerState()
   const { screenFilter } = useSettings()
   const slotRef = useRef<HTMLDivElement>(null)
 
@@ -48,6 +48,11 @@ export function Screen({ children }: { children: ReactNode }) {
         aria-label={running ? 'Game screen. Tap to pause.' : undefined}
       >
         {!running && <div className={styles.content}>{children}</div>}
+        {notice && (
+          <p className={styles.notice} role="status">
+            {notice}
+          </p>
+        )}
         <span className={`${styles.overlay} ${screenFilter === 'lcd' ? styles.lcd : ''}`} />
         <div className={styles.canvasSlot} ref={slotRef} />
       </div>

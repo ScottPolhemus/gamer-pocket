@@ -262,6 +262,17 @@ EXPORT(gp_set_buttons) void gp_set_buttons(uint32_t buttons) {
   GB_set_key_state(s_gb, GB_KEY_START, buttons & BUTTON_START);
 }
 
+/* ---- Accessories ------------------------------------------------------ */
+
+/*
+ * MBC7 cartridges (Kirby Tilt 'n' Tumble, ...): the accelerometer reading in
+ * g, as SameBoy's own frontends report it: x is negative when the right
+ * side is lowered, y negative when the top is raised toward the player.
+ */
+EXPORT(gp_set_accelerometer) void gp_set_accelerometer(double x, double y) {
+  if (s_gb) GB_set_accelerometer_values(s_gb, x, y);
+}
+
 /* RGBA8888, SCREEN_WIDTH x SCREEN_HEIGHT. */
 EXPORT(gp_frame_buffer) void* gp_frame_buffer(void) { return s_frame_buffer; }
 

@@ -5,11 +5,20 @@ export const MAX_ROM_SIZE = 8 * 1024 * 1024
 
 export type CgbSupport = 'none' | 'supported' | 'required'
 
+/** A sensor built into the cartridge, fed by the device the game runs on. */
+export type CartridgeSensor = 'accelerometer' | 'camera'
+
+/** MBC7: Kirby Tilt 'n' Tumble, Command Master, ... */
+export const CARTRIDGE_MBC7 = 0x22
+/** The Game Boy Camera (Pocket Camera). */
+export const CARTRIDGE_POCKET_CAMERA = 0xfc
+
 export interface CartridgeInfo {
   title: string
   cgb: CgbSupport
   cartridgeType: number
   hasBattery: boolean
+  sensor: CartridgeSensor | null
 }
 
 const BATTERY_TYPES = new Set([
@@ -44,6 +53,12 @@ export function parseCartridgeHeader(rom: Uint8Array): CartridgeInfo {
     cgb,
     cartridgeType,
     hasBattery: BATTERY_TYPES.has(cartridgeType),
+    sensor:
+      cartridgeType === CARTRIDGE_MBC7
+        ? 'accelerometer'
+        : cartridgeType === CARTRIDGE_POCKET_CAMERA
+          ? 'camera'
+          : null,
   }
 }
 

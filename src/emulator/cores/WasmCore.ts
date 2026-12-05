@@ -27,6 +27,8 @@ interface CoreExports {
   gp_state_read(src: number, size: number): number
   /** SameBoy and mGBA: the wall-clock time their real-time clocks follow. */
   gp_set_time?(unixSeconds: number): void
+  /** SameBoy: accessories (see native/sameboy_wrapper.c). */
+  gp_set_accelerometer?(x: number, y: number): void
 }
 
 export interface WasmCoreOptions {
@@ -152,6 +154,10 @@ export class WasmCore implements EmulatorCore {
 
   setButtons(mask: number): void {
     this.wasm.gp_set_buttons(mask)
+  }
+
+  setAccelerometer(x: number, y: number): void {
+    this.wasm.gp_set_accelerometer?.(x, y)
   }
 
   get saveRamSize(): number {

@@ -7,6 +7,7 @@ import { GameInput } from './input/GameInput.ts'
 import { GameLibrary } from './player/GameLibrary.ts'
 import { migrateLegacyData } from './player/legacyMigration.ts'
 import { PlayerController } from './player/PlayerController.ts'
+import { Sensors } from './sensors/Sensors.ts'
 import { settingsStore } from './settings/settings.ts'
 import { App } from './ui/App.tsx'
 import './ui/index.css'
@@ -27,8 +28,15 @@ try {
   ])
   await migrateLegacyData(library)
 
+  const sensors = new Sensors({
+    emulator,
+    onNotice: (message) => {
+      controller.showNotice(message)
+    },
+  })
   const controller = new PlayerController({
     emulator,
+    sensors,
     library,
     core: () => settingsStore.get().core,
   })

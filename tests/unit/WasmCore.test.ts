@@ -3,7 +3,11 @@ import { beforeEach, describe, expect, it } from 'vitest'
 
 import { WasmCore } from '../../src/emulator/cores/WasmCore.ts'
 import { BUTTON_BITS, SCREEN_HEIGHT, SCREEN_WIDTH, type CoreId } from '../../src/emulator/types.ts'
-import { CARTRIDGE_MBC3_TIMER_RAM_BATTERY, makeTestRom } from '../fixtures/testRom.ts'
+import {
+  CARTRIDGE_MBC3_TIMER_RAM_BATTERY,
+  makeTestRom,
+  makeTiltTestRom,
+} from '../fixtures/testRom.ts'
 
 async function compile(id: CoreId): Promise<WebAssembly.Module> {
   const url = new URL(`../../src/emulator/cores/${id}.wasm`, import.meta.url)
@@ -199,4 +203,24 @@ describe('real-time clock', () => {
       expect(clock(target.readSaveRam())).toEqual([seconds, minutes, (hours ?? 0) + 1, days])
     },
   )
+})
+
+describe('accessories (sameboy)', () => {
+  const sameboy = CORES.find(({ id }) => id === 'sameboy')
+  if (!sameboy) throw new Error('SameBoy core missing')
+
+  it('feeds the accelerometer to MBC7 cartridges', async () => {
+    const core = await WasmCore.create('sameboy', sameboy.module, { sampleRate: SAMPLE_RATE })
+    core.loadRom(makeTiltTestRom())
+    core.advance(FRAME_SECONDS * 3)
+    expect(firstPixel(core)).toEqual(shade(170)) // Level
+
+    core.setAccelerometer(1, 0)
+    core.advance(FRAME_SECONDS * 3)
+    expect(firstPixel(core)).toEqual(shade(255))
+
+    core.setAccelerometer(-1, 0)
+    core.advance(FRAME_SECONDS * 3)
+    expect(firstPixel(core)).toEqual(shade(85))
+  })
 })

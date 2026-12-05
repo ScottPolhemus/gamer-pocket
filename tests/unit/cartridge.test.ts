@@ -10,7 +10,16 @@ describe('parseCartridgeHeader', () => {
       cgb: 'none',
       cartridgeType: 0x03,
       hasBattery: true,
+      sensor: null,
     })
+  })
+
+  it('detects sensor cartridges', () => {
+    const rom = makeTestRom()
+    rom[0x147] = 0x22
+    expect(parseCartridgeHeader(rom)).toMatchObject({ sensor: 'accelerometer', hasBattery: true })
+    rom[0x147] = 0xfc
+    expect(parseCartridgeHeader(rom)).toMatchObject({ sensor: 'camera', hasBattery: true })
   })
 
   it('stops CGB titles before the CGB flag', () => {
