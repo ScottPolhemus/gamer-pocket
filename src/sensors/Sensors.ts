@@ -36,6 +36,11 @@ export class Sensors implements SensorDriver {
     })
   }
 
+  /** A gamepad's right stick, which tilts tilt cartridges. */
+  setStick(x: number, y: number): void {
+    this.tilt.setStick(x, y)
+  }
+
   requestPermission(sensor: CartridgeSensor): void {
     // The camera's permission prompt needs no user gesture.
     if (sensor === 'accelerometer') this.tilt.requestPermission()

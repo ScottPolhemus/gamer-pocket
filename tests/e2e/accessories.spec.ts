@@ -49,7 +49,7 @@ test('tilting the device tilts the cartridge', async ({ page }) => {
 test('without a tilt sensor, the mouse tilts the cartridge', async ({ page, isMobile }) => {
   test.skip(isMobile, 'Needs a mouse')
   await startTiltGame(page)
-  await expect(page.getByRole('status')).toHaveText(/point the mouse at the screen/)
+  await expect(page.getByRole('status')).toHaveText(/tilt with the mouse/)
 
   const box = await screen(page).locator('canvas').boundingBox()
   if (!box) throw new Error('Screen not visible')

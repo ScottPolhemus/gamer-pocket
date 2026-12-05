@@ -1,27 +1,42 @@
 import { buttonsToMask, type ButtonName } from '../emulator/types.ts'
 import { CONTROL_GROUPS, type ControlGroupId } from './controlLayout.ts'
+import { readGamepads } from './gamepad.ts'
 import { buttonsAt, type Point } from './hitTest.ts'
 import { KEY_BINDINGS } from './keyboard.ts'
 
 const FORM_FIELDS = 'input, select, textarea, [contenteditable]'
 
+export interface GameInputOptions {
+  /**
+   * A gamepad's right stick moved, from -1 to 1 (x right, y down; 0 at
+   * rest). Tilt cartridges use it.
+   */
+  onStick?: (x: number, y: number) => void
+}
+
 /**
- * Tracks keyboard and pointer (touch, mouse, pen) input and maps it to Game
- * Boy buttons. Each active pointer is hit-tested against the on-screen
- * controls, so sliding a finger across buttons and multi-touch both work.
+ * Tracks keyboard, pointer (touch, mouse, pen) and gamepad input and maps it
+ * to Game Boy buttons. Each active pointer is hit-tested against the
+ * on-screen controls, so sliding a finger across buttons and multi-touch
+ * both work. Gamepads (the Gamepad API) are polled every animation frame
+ * while one is connected.
  */
 export class GameInput {
   private readonly groupElements = new Map<ControlGroupId, HTMLElement>()
   private readonly pointers = new Map<number, Point>()
   private readonly keys = new Set<string>()
   private readonly listeners = new Set<() => void>()
+  private gamepadButtons: ReadonlySet<ButtonName> = new Set()
+  private stick = { x: 0, y: 0 }
   private pressed: ReadonlySet<ButtonName> = new Set()
 
   private readonly onChange: (mask: number) => void
+  private readonly options: GameInputOptions
 
   /** `onChange` receives the joypad mask whenever it changes. */
-  constructor(onChange: (mask: number) => void) {
+  constructor(onChange: (mask: number) => void, options: GameInputOptions = {}) {
     this.onChange = onChange
+    this.options = options
   }
 
   /** Registers the element a control group is drawn in (its hit area). */
@@ -69,6 +84,8 @@ export class GameInput {
       event.preventDefault()
     }
 
+    const stopGamepads = this.connectGamepads(target)
+
     const pointerEvents = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'] as const
     for (const type of pointerEvents) target.addEventListener(type, onPointer)
     target.addEventListener('keydown', onKey)
@@ -85,12 +102,51 @@ export class GameInput {
       target.removeEventListener('blur', reset)
       target.removeEventListener('resize', reset)
       target.removeEventListener('gesturestart', preventGesture)
+      stopGamepads()
       reset()
     }
   }
 
+  /** Polls gamepads while any is connected. Returns a cleanup function. */
+  private connectGamepads(target: Window): () => void {
+    const { navigator } = target
+    // Missing in insecure contexts and some embedded browsers.
+    if (typeof (navigator.getGamepads as Navigator['getGamepads'] | undefined) !== 'function') {
+      return () => undefined
+    }
+    let frame: number | null = null
+
+    const poll = () => {
+      frame = null
+      const pads = navigator.getGamepads()
+      const { buttons, stick } = readGamepads(pads)
+      this.gamepadButtons = buttons
+      this.update()
+      if (stick.x !== this.stick.x || stick.y !== this.stick.y) {
+        this.stick = stick
+        this.options.onStick?.(stick.x, stick.y)
+      }
+      if (pads.some((pad) => pad?.connected)) frame = target.requestAnimationFrame(poll)
+    }
+    const startPolling = () => {
+      frame ??= target.requestAnimationFrame(poll)
+    }
+
+    // Browsers only reveal a gamepad once it's used while the page is open.
+    target.addEventListener('gamepadconnected', startPolling)
+    // A disconnect is noticed by the next poll, which then stops.
+    target.addEventListener('gamepaddisconnected', startPolling)
+    startPolling()
+    return () => {
+      target.removeEventListener('gamepadconnected', startPolling)
+      target.removeEventListener('gamepaddisconnected', startPolling)
+      if (frame !== null) target.cancelAnimationFrame(frame)
+      this.gamepadButtons = new Set()
+    }
+  }
+
   private update(): void {
-    const next = new Set<ButtonName>()
+    const next = new Set<ButtonName>(this.gamepadButtons)
     for (const code of this.keys) {
       const button = KEY_BINDINGS[code]
       if (button) next.add(button)

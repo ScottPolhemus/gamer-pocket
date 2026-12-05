@@ -41,9 +41,16 @@ try {
     library,
     core: () => settingsStore.get().core,
   })
-  const input = new GameInput((mask) => {
-    controller.setButtons(mask)
-  })
+  const input = new GameInput(
+    (mask) => {
+      controller.setButtons(mask)
+    },
+    {
+      onStick: (x, y) => {
+        sensors.setStick(x, y)
+      },
+    },
+  )
   await controller.init()
 
   root.render(

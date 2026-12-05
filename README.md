@@ -12,12 +12,12 @@ battery saves and an automatic save state whenever you pause or leave the page.
 - Tap the screen to pause; the game is saved and restored on your next visit
 - Battery saves persist automatically; import/export `.sav` files
 - Multi-touch on-screen controls (slide between buttons, press diagonals),
-  mouse, and keyboard
+  mouse, keyboard and gamepads
 - 11 colour themes (also used for the home-screen icon), optional LCD grid
 - Accessories, using the device's own hardware (SameBoy core):
   - **Tilt** cartridges (MBC7: Kirby Tilt 'n' Tumble, Command Master) read
     the phone's motion sensor; with no sensor, the mouse tilts the screen
-    toward it
+    toward it, and a gamepad's right stick tilts it too
   - the **Game Boy Camera** sees the front or back camera
   - the **Game Boy Printer** is always connected: printouts are kept on the
     device, to share, save or delete
@@ -54,6 +54,25 @@ whichever core is selected; the printer is only available on SameBoy.
 | B        | Z, K, M, `;`, `.`, Ctrl, Meta   |
 | Start    | Enter                           |
 | Select   | Shift                           |
+
+### Gamepads
+
+Any controller the browser supports through the Gamepad API (Xbox,
+PlayStation, Switch Pro, MFi and most USB/Bluetooth pads) works alongside
+the on-screen controls. Browsers only reveal a controller once a button is
+pressed with the page open. Face buttons map by position, like the Game
+Boy's own:
+
+| Game Boy | Gamepad (standard layout)                              |
+| -------- | ------------------------------------------------------ |
+| D-pad    | D-pad, left stick                                      |
+| A        | Right or top face button (Xbox B/Y, PlayStation ○/△)   |
+| B        | Bottom or left face button (Xbox A/X, PlayStation ✕/□) |
+| Start    | Start / Options / +                                    |
+| Select   | Back / Share / −                                       |
+| Tilt     | Right stick (tilt cartridges)                          |
+
+The menus are still touch, mouse or keyboard only.
 
 ## Development
 
@@ -229,7 +248,6 @@ that path open:
   emulation is cycle-accurate). Super Game Boy borders aren't shown.
 - mGBA has no colour correction for Game Boy Color games here (colours are
   raw RGB555), so they look more saturated than on binjgb.
-- Gamepads aren't supported yet.
 - binjgb and mGBA aren't wired to accessories, so the printer doesn't work
   on them (tilt and camera games switch to SameBoy instead).
 - With SameBoy's printer emulation, each line of printer margin is one row of
