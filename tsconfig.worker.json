@@ -8,6 +8,7 @@
   "include": [
     "src/emulator/worker",
     "src/emulator/audio/*.worklet.ts",
-    "src/emulator/audio/worklet-globals.d.ts"
+    "src/emulator/audio/worklet-globals.d.ts",
+    "bench/speed.worker.ts"
   ]
 }

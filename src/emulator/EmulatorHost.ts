@@ -8,7 +8,7 @@ import type {
   WorkerEvent,
   WorkerMethods,
 } from './protocol.ts'
-import { SCREEN_HEIGHT, SCREEN_WIDTH } from './types.ts'
+import { SCREEN_HEIGHT, SCREEN_WIDTH, type CoreId } from './types.ts'
 
 type Result<M extends MethodName> = Awaited<ReturnType<WorkerMethods[M]>>
 
@@ -41,7 +41,11 @@ export class EmulatorHost {
   private buttons = 0
   private events: EmulatorHostEvents = {}
 
-  static async create(): Promise<EmulatorHost> {
+  /**
+   * Starts the emulator worker. |preloadCore| is downloaded and compiled in
+   * the background, so the first game starts without waiting for it.
+   */
+  static async create({ preloadCore }: { preloadCore?: CoreId } = {}): Promise<EmulatorHost> {
     const audio = await AudioOutput.create()
     const host = new EmulatorHost(audio)
     const offscreen = host.canvas.transferControlToOffscreen()
@@ -53,6 +57,7 @@ export class EmulatorHost {
         canvas: offscreen,
         audioPort: audio?.workerPort ?? null,
         sampleRate: audio?.sampleRate ?? 48000,
+        preloadCore,
       },
       transfer,
     )

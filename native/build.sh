@@ -12,8 +12,10 @@ NATIVE="$ROOT/native"
 OUT_DIR="$ROOT/src/emulator/cores"
 CLANG="${CLANG:-clang}"
 
+# Each core adds its optimization level: -O3 is 9-19% faster for binjgb, while
+# mGBA is within 4% at -Os and 35% smaller (see bench/README.md).
 COMMON_FLAGS=(
-  --target=wasm32 -std=gnu11 -O3 -flto -DNDEBUG
+  --target=wasm32 -std=gnu11 -flto -DNDEBUG
   -nostdlib -nostdlibinc -ffreestanding
   -mbulk-memory -mnontrapping-fptoint -msign-ext -mmutable-globals
   -isystem "$NATIVE/libc/include"
@@ -36,7 +38,7 @@ build_binjgb() {
   local src="$NATIVE/binjgb/src"
   local out="$OUT_DIR/binjgb.wasm"
   require "$src/emulator.c" binjgb
-  "$CLANG" "${COMMON_FLAGS[@]}" -I "$src" \
+  "$CLANG" "${COMMON_FLAGS[@]}" -O3 -I "$src" \
     -Wall -Wno-unused-function -Wno-unused-variable -Wno-unused-but-set-variable \
     -o "$out" \
     "$NATIVE/libc/libc.c" \
@@ -66,7 +68,7 @@ build_mgba() {
   require "$src/gb/core.c" mgba
   local files=()
   for name in "${MGBA_SOURCES[@]}"; do files+=("$src/$name.c"); done
-  "$CLANG" "${COMMON_FLAGS[@]}" \
+  "$CLANG" "${COMMON_FLAGS[@]}" -Os \
     -I "$NATIVE/mgba/include" -I "$src" \
     -DM_CORE_GB -DMINIMAL_CORE=2 -DDISABLE_THREADING \
     -Wno-everything \

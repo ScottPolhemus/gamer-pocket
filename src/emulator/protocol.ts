@@ -10,6 +10,8 @@ export interface InitParams {
   /** Port connected to the audio worklet, or null when audio is unavailable. */
   audioPort: MessagePort | null
   sampleRate: number
+  /** A core to download and compile in the background. */
+  preloadCore?: CoreId | undefined
 }
 
 export interface LoadParams {

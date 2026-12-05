@@ -120,12 +120,14 @@ function stopLoop(): void {
 }
 
 const methods: WorkerMethods = {
-  init({ canvas, audioPort: port, sampleRate: rate }) {
+  init({ canvas, audioPort: port, sampleRate: rate, preloadCore }) {
     canvas.width = SCREEN_WIDTH
     canvas.height = SCREEN_HEIGHT
     ctx = canvas.getContext('2d', { alpha: true })
     audioPort = port
     sampleRate = rate
+    // Failures surface (and are retried) when a game is loaded.
+    if (preloadCore) getCore(preloadCore).catch(() => undefined)
     return Promise.resolve()
   },
 

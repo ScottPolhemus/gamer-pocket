@@ -41,6 +41,7 @@ npm run lint         # ESLint (type-aware)
 npm run format       # Prettier
 npm test             # unit tests (Vitest)
 npm run test:e2e     # end-to-end tests (Playwright; builds and serves the app)
+npm run bench        # emulator core benchmarks (see bench/README.md)
 ```
 
 To deploy under a sub-path (e.g. GitHub Pages), set `BASE_PATH`:
@@ -90,10 +91,10 @@ The e2e tests use a tiny test ROM generated in code
 Both cores are vendored as pinned git submodules and compiled to
 self-contained WebAssembly modules with **plain clang and no Emscripten**:
 
-| Core                                      | License | Module | Notes                                                                     |
-| ----------------------------------------- | ------- | ------ | ------------------------------------------------------------------------- |
-| [binjgb](https://github.com/binji/binjgb) | MIT     | 92 KB  | Default. Small and fast; Gambatte colour curve (matches the original app) |
-| [mGBA](https://mgba.io) (GB core only)    | MPL-2.0 | 229 KB | More accurate (esp. Game Boy Color); wall-clock real-time clock           |
+| Core                                      | License | Module (brotli) | Notes                                                                     |
+| ----------------------------------------- | ------- | --------------- | ------------------------------------------------------------------------- |
+| [binjgb](https://github.com/binji/binjgb) | MIT     | 22 KB           | Default. Small and fast; Gambatte colour curve (matches the original app) |
+| [mGBA](https://mgba.io) (GB core only)    | MPL-2.0 | 45 KB           | More accurate (esp. Game Boy Color); wall-clock real-time clock           |
 
 - `native/gamer_pocket.c` (binjgb) and `native/mgba_wrapper.c` (mGBA) export
   the same small C API (`gp_*`) that `WasmCore` binds to. For example, they
@@ -114,6 +115,7 @@ npm run build:wasm            # or: npm run build:wasm -- mgba
 ```
 
 CI verifies the committed binaries are reproducible from the pinned sources.
+See [bench/README.md](bench/README.md) for speed, size and load-time benchmarks of the two cores.
 
 The Settings menu picks the core that new games start on. Save states are
 tagged with the core's `id` (their format is core-specific), so a saved game

@@ -21,7 +21,10 @@ if (!container) throw new Error('Missing #root element')
 const root = createRoot(container)
 
 try {
-  const [emulator, library] = await Promise.all([EmulatorHost.create(), GameLibrary.open()])
+  const [emulator, library] = await Promise.all([
+    EmulatorHost.create({ preloadCore: settingsStore.get().core }),
+    GameLibrary.open(),
+  ])
   await migrateLegacyData(library)
 
   const controller = new PlayerController({
