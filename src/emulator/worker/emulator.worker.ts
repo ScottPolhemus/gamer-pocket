@@ -8,11 +8,10 @@ import type { CoreId, EmulatorCore } from '../types.ts'
 import { SCREEN_HEIGHT, SCREEN_WIDTH } from '../types.ts'
 import type { FromWorker, ToWorker, WorkerEvent, WorkerMethods } from '../protocol.ts'
 import { createCore } from './cores.ts'
+import { FramePacer } from './FramePacer.ts'
 
 declare const self: DedicatedWorkerGlobalScope
 
-/** Longest stretch of real time emulated in one step (e.g. after a hitch). */
-const MAX_STEP_SECONDS = 0.1
 /**
  * Battery RAM is reported once the game has stopped writing to it for
  * SAVE_RAM_QUIET_MS, or at least every SAVE_RAM_MAX_WAIT_MS for games that
@@ -30,7 +29,7 @@ let ctx: OffscreenCanvasRenderingContext2D | null = null
 let audioPort: MessagePort | null = null
 
 let running = false
-let lastTime = 0
+const pacer = new FramePacer()
 let frameHandle: number | null = null
 /** When battery RAM was first and most recently written since the last flush. */
 let saveRamFirstWrite: number | null = null
@@ -38,9 +37,8 @@ let saveRamLastWrite = 0
 
 /**
  * Calls back with the display's frame time where the worker can see it, so
- * that emulation is paced by the display rather than by when the callback
- * happened to run: jitter in the latter makes frames alternate 0 and 2 per
- * display refresh whenever the Game Boy's frame boundary lines up with it.
+ * that emulation is paced by the display (see FramePacer) rather than by
+ * when the callback happened to run.
  */
 const scheduleFrame: (cb: (time?: number) => void) => number =
   typeof self.requestAnimationFrame === 'function'
@@ -91,9 +89,7 @@ function tick(time?: number): void {
   frameHandle = null
   if (!running || !core) return
   const now = time ?? performance.now()
-  // The first frame time can precede run().
-  const seconds = Math.min(Math.max(now - lastTime, 0) / 1000, MAX_STEP_SECONDS)
-  lastTime = Math.max(now, lastTime)
+  const seconds = pacer.next(now)
 
   try {
     if (core.advance(seconds) > 0) draw()
@@ -168,7 +164,7 @@ const methods: WorkerMethods = {
     if (running) return
     requireCore()
     running = true
-    lastTime = performance.now()
+    pacer.restart()
     frameHandle = scheduleFrame(tick)
   },
 

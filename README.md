@@ -244,6 +244,12 @@ that path open:
   SameBoy and mGBA follow the wall clock and store it in battery saves (the
   48-byte footer shared with VBA-M and BGB), so a save carries its clock
   between them.
+- On displays refreshing at (a multiple or fraction of) 60 Hz, games run 0.46%
+  fast so that every Game Boy frame is shown for the same time (a Game Boy
+  shows 59.73 frames a second; see `FramePacer`), raising music by 8 cents.
+  Other displays (e.g. 90 or 144 Hz) get exact real time. Real-time clocks
+  on SameBoy and mGBA follow the wall clock, so aren't affected; binjgb's
+  runs as fast as the game.
 - binjgb describes its Game Boy Color support as "hacky-but-passable" (its DMG
   emulation is cycle-accurate). Super Game Boy borders aren't shown.
 - mGBA has no colour correction for Game Boy Color games here (colours are

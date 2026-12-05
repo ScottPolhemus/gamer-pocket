@@ -74,6 +74,17 @@ describe.each(CORES)('WasmCore ($id)', ({ id, module }) => {
     expect(core.takeAudio()).toHaveLength(0)
   })
 
+  it('keeps exact time however finely it is advanced', () => {
+    core.advance(STARTUP_SECONDS)
+    // Each step ends mid-instruction; the overshoot is made up next time.
+    let frames = 0
+    for (let i = 0; i < 120 * 50; i++) frames += core.advance(FRAME_SECONDS / 50)
+    expect(frames).toBeGreaterThanOrEqual(119)
+    expect(frames).toBeLessThanOrEqual(120)
+    // Whole frames at a time complete exactly one frame each.
+    for (let i = 0; i < 120; i++) expect(core.advance(FRAME_SECONDS)).toBe(1)
+  })
+
   it('applies joypad input', () => {
     core.advance(STARTUP_SECONDS)
     expect(firstPixel(core)).toEqual(shade(255))

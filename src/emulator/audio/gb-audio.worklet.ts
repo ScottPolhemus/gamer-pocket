@@ -2,11 +2,12 @@
  * Audio worklet that plays interleaved stereo samples streamed from the
  * emulator worker through a MessagePort, via a ring buffer.
  *
- * The emulator runs on the worker's clock, not the audio hardware's, and
- * produces samples while the audio context is still starting, so the buffer
- * level would otherwise settle wherever it happened to start, and drift.
- * Latency is held near TARGET_SECONDS by playing very slightly fast or slow
- * (at most MAX_SKEW, which can't be heard), and the backlog is dropped when
+ * The emulator runs on the display's clock, not the audio hardware's (and
+ * up to 0.6% fast when locked to the display: see FramePacer), and produces
+ * samples while the audio context is still starting, so the buffer level
+ * would otherwise settle wherever it happened to start, and drift. Latency
+ * is held near TARGET_SECONDS by playing slightly fast or slow (at most
+ * MAX_SKEW, 17 cents), and the backlog is dropped when
  * the context starts running (see GbAudioMessage). Playback re-primes after
  * an underrun to avoid crackling.
  */
@@ -22,9 +23,9 @@ const TARGET_SECONDS = 0.05
 /** Above this much buffered audio, skip ahead to TARGET_SECONDS. */
 const MAX_LATENCY_SECONDS = 0.12
 /** The most playback speed is adjusted by to hold TARGET_SECONDS. */
-const MAX_SKEW = 0.005
+const MAX_SKEW = 0.01
 /** Speed adjustment per unit of relative error in the buffer level. */
-const SKEW_GAIN = 0.025
+const SKEW_GAIN = 0.05
 /** Smoothing of the buffer level per render quantum (~3 ms): ~0.3 s. */
 const LEVEL_SMOOTHING = 0.01
 

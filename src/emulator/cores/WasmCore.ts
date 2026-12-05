@@ -77,7 +77,13 @@ export class WasmCore implements EmulatorCore {
   private readonly now: () => number
   private rom: Uint8Array | null = null
   private hasBattery = false
-  private targetTicks = 0
+  /**
+   * Where emulation is due to reach, in CPU ticks: null to start from where
+   * the core is. Kept across calls, fraction and any overshoot (the core
+   * stops after the instruction that crosses the target) included, so that
+   * long-run speed is exact.
+   */
+  private targetTicks: number | null = null
   /**
    * The last completed frame. The cores draw each scanline straight into
    * their frame buffer, so reading it mid-frame would show the top of the new
@@ -129,7 +135,7 @@ export class WasmCore implements EmulatorCore {
     this.rom = padded
     this.hasBattery = hasBattery
     this.captureFrame()
-    this.targetTicks = 0
+    this.targetTicks = null
     this.audioLength = 0
     this.prints = []
   }
@@ -148,9 +154,7 @@ export class WasmCore implements EmulatorCore {
     this.requireRom()
     const { wasm } = this
     this.syncClock()
-    // Keep fractional ticks across calls so long-run speed is exact.
-    this.targetTicks =
-      Math.max(this.targetTicks, wasm.gp_get_ticks()) + seconds * CPU_TICKS_PER_SECOND
+    this.targetTicks = (this.targetTicks ?? wasm.gp_get_ticks()) + seconds * CPU_TICKS_PER_SECOND
     const target = Math.floor(this.targetTicks)
 
     let frames = 0
@@ -250,7 +254,7 @@ export class WasmCore implements EmulatorCore {
       this.check(this.wasm.gp_state_read(ptr, size), 'Incompatible save state')
     })
     this.captureFrame()
-    this.targetTicks = 0
+    this.targetTicks = null
     this.audioLength = 0
   }
 
