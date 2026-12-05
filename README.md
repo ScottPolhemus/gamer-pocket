@@ -45,7 +45,15 @@ npm run test:e2e     # end-to-end tests (Playwright; builds and serves the app)
 npm run bench        # emulator core benchmarks (see bench/README.md)
 ```
 
-To deploy under a sub-path (e.g. GitHub Pages), set `BASE_PATH`:
+### Deployment
+
+Every push to `main` that passes CI is published to
+[gamer-pocket.polhem.us](https://gamer-pocket.polhem.us): the `deploy` job in
+`.github/workflows/ci.yml` builds the app and commits `dist/` to the
+`gh-pages` branch, which GitHub Pages serves. `public/CNAME` sets the custom
+domain.
+
+To deploy under a sub-path instead, set `BASE_PATH`:
 `BASE_PATH=/gamer-pocket/ npm run build`.
 
 The e2e tests use a tiny test ROM generated in code
