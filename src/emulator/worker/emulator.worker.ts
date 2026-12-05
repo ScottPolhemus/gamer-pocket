@@ -36,7 +36,13 @@ let frameHandle: number | null = null
 let saveRamFirstWrite: number | null = null
 let saveRamLastWrite = 0
 
-const scheduleFrame: (cb: () => void) => number =
+/**
+ * Calls back with the display's frame time where the worker can see it, so
+ * that emulation is paced by the display rather than by when the callback
+ * happened to run: jitter in the latter makes frames alternate 0 and 2 per
+ * display refresh whenever the Game Boy's frame boundary lines up with it.
+ */
+const scheduleFrame: (cb: (time?: number) => void) => number =
   typeof self.requestAnimationFrame === 'function'
     ? (cb) => self.requestAnimationFrame(cb)
     : (cb) => self.setTimeout(cb, 1000 / 60)
@@ -81,12 +87,13 @@ function flushSaveRam(): void {
   emit({ type: 'saveRam', data }, [data.buffer])
 }
 
-function tick(): void {
+function tick(time?: number): void {
   frameHandle = null
   if (!running || !core) return
-  const now = performance.now()
-  const seconds = Math.min((now - lastTime) / 1000, MAX_STEP_SECONDS)
-  lastTime = now
+  const now = time ?? performance.now()
+  // The first frame time can precede run().
+  const seconds = Math.min(Math.max(now - lastTime, 0) / 1000, MAX_STEP_SECONDS)
+  lastTime = Math.max(now, lastTime)
 
   try {
     if (core.advance(seconds) > 0) draw()

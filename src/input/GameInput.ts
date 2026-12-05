@@ -5,6 +5,11 @@ import { buttonsAt, type Point } from './hitTest.ts'
 import { KEY_BINDINGS } from './keyboard.ts'
 
 const FORM_FIELDS = 'input, select, textarea, [contenteditable]'
+/**
+ * Where touches keep their default behaviour (clicks, scrolling, focus).
+ * Elsewhere the page is a game controller, and touches are cancelled.
+ */
+const NATIVE_TOUCH = `${FORM_FIELDS}, button, label, a, [data-native-touch]`
 
 export interface GameInputOptions {
   /**
@@ -84,6 +89,13 @@ export class GameInput {
       event.preventDefault()
     }
 
+    // Holding a touch shows iOS's text magnifier (even where nothing can be
+    // selected) unless the touch is cancelled; pointer events still fire.
+    const onTouchStart = (event: TouchEvent) => {
+      if (event.target instanceof Element && event.target.closest(NATIVE_TOUCH)) return
+      event.preventDefault()
+    }
+
     const stopGamepads = this.connectGamepads(target)
 
     const pointerEvents = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'] as const
@@ -94,6 +106,7 @@ export class GameInput {
     target.addEventListener('resize', reset)
     // Safari pinch-zoom.
     target.addEventListener('gesturestart', preventGesture)
+    target.addEventListener('touchstart', onTouchStart, { passive: false })
 
     return () => {
       for (const type of pointerEvents) target.removeEventListener(type, onPointer)
@@ -102,6 +115,7 @@ export class GameInput {
       target.removeEventListener('blur', reset)
       target.removeEventListener('resize', reset)
       target.removeEventListener('gesturestart', preventGesture)
+      target.removeEventListener('touchstart', onTouchStart)
       stopGamepads()
       reset()
     }

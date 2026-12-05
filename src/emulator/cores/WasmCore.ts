@@ -78,6 +78,12 @@ export class WasmCore implements EmulatorCore {
   private rom: Uint8Array | null = null
   private hasBattery = false
   private targetTicks = 0
+  /**
+   * The last completed frame. The cores draw each scanline straight into
+   * their frame buffer, so reading it mid-frame would show the top of the new
+   * frame over the bottom of the last one (tearing).
+   */
+  private readonly frame = new Uint8ClampedArray(FRAME_BYTES)
   private audio = new Float32Array(0)
   private audioLength = 0
   private prints: PrintedStrip[] = []
@@ -122,6 +128,7 @@ export class WasmCore implements EmulatorCore {
 
     this.rom = padded
     this.hasBattery = hasBattery
+    this.captureFrame()
     this.targetTicks = 0
     this.audioLength = 0
     this.prints = []
@@ -150,7 +157,10 @@ export class WasmCore implements EmulatorCore {
     while (wasm.gp_get_ticks() < target) {
       const event = wasm.gp_run_until(target)
       this.collectAudio()
-      if (event & EVENT_NEW_FRAME) frames++
+      if (event & EVENT_NEW_FRAME) {
+        this.captureFrame()
+        frames++
+      }
       if (event & EVENT_PRINT) this.collectPrint()
       if (event & EVENT_INVALID_OPCODE) {
         throw new Error('The game crashed (invalid opcode)')
@@ -161,7 +171,7 @@ export class WasmCore implements EmulatorCore {
 
   frameBuffer(): Uint8ClampedArray<ArrayBuffer> {
     this.requireRom()
-    return new Uint8ClampedArray(this.wasm.memory.buffer, this.wasm.gp_frame_buffer(), FRAME_BYTES)
+    return this.frame
   }
 
   takeAudio(): Float32Array<ArrayBuffer> {
@@ -239,8 +249,15 @@ export class WasmCore implements EmulatorCore {
       this.bytes(ptr, size).set(state)
       this.check(this.wasm.gp_state_read(ptr, size), 'Incompatible save state')
     })
+    this.captureFrame()
     this.targetTicks = 0
     this.audioLength = 0
+  }
+
+  private captureFrame(): void {
+    this.frame.set(
+      new Uint8ClampedArray(this.wasm.memory.buffer, this.wasm.gp_frame_buffer(), FRAME_BYTES),
+    )
   }
 
   private syncClock(): void {

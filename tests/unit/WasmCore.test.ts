@@ -31,6 +31,8 @@ const CORES = [
 ]
 const SAMPLE_RATE = 48000
 const FRAME_SECONDS = 70224 / 4194304
+/** binjgb completes its first frame a few frames after power-on. */
+const STARTUP_SECONDS = FRAME_SECONDS * 6
 
 /** The first pixel, rounded so palettes that differ slightly compare equal. */
 function firstPixel(core: WasmCore): number[] {
@@ -73,7 +75,7 @@ describe.each(CORES)('WasmCore ($id)', ({ id, module }) => {
   })
 
   it('applies joypad input', () => {
-    core.advance(FRAME_SECONDS * 3)
+    core.advance(STARTUP_SECONDS)
     expect(firstPixel(core)).toEqual(shade(255))
 
     core.setButtons(BUTTON_BITS.a)
@@ -90,6 +92,24 @@ describe.each(CORES)('WasmCore ($id)', ({ id, module }) => {
     expect(firstPixel(core)).toEqual(shade(85))
   })
 
+  it('shows only completed frames, never one being drawn', () => {
+    core.advance(STARTUP_SECONDS)
+    // The screen turns from white to light gray as the frame is drawn.
+    core.setButtons(BUTTON_BITS.a)
+    let shown = core.frameBuffer().slice()
+    let changes = 0
+    for (let i = 0; i < 24; i++) {
+      const frames = core.advance(FRAME_SECONDS / 4)
+      const current = core.frameBuffer().slice()
+      const same = current.every((value, index) => value === shown[index])
+      if (frames === 0) expect(same).toBe(true)
+      if (!same) changes++
+      shown = current
+    }
+    expect(changes).toBeGreaterThan(0)
+    expect(firstPixel(core)).toEqual(shade(170))
+  })
+
   it('reports and round-trips battery RAM', () => {
     expect(core.saveRamSize).toBe(8192)
     core.setButtons(BUTTON_BITS.b)
@@ -103,7 +123,7 @@ describe.each(CORES)('WasmCore ($id)', ({ id, module }) => {
     core.reset()
     core.writeSaveRam(sram)
     expect(core.readSaveRam()[0]).toBe(0b10)
-    core.advance(FRAME_SECONDS * 3)
+    core.advance(STARTUP_SECONDS)
     expect(firstPixel(core)).toEqual(shade(85))
   })
 

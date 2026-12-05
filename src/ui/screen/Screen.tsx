@@ -44,6 +44,8 @@ export function Screen({ children }: { children: ReactNode }) {
         className={borderClass}
         onClick={onClick}
         data-testid="screen"
+        // Menus are shown here, and a tap pauses.
+        data-native-touch
         data-status={status}
         aria-label={running ? 'Game screen. Tap to pause.' : undefined}
       >

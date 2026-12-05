@@ -95,8 +95,9 @@ export interface EmulatorCore {
    */
   advance(seconds: number): number
   /**
-   * RGBA8888 pixels of the most recent frame (SCREEN_WIDTH × SCREEN_HEIGHT).
-   * The returned view may be invalidated by the next call into the core.
+   * RGBA8888 pixels of the most recently completed frame (SCREEN_WIDTH ×
+   * SCREEN_HEIGHT), never one partly drawn. The returned view may change on
+   * the next call into the core.
    */
   frameBuffer(): Uint8ClampedArray<ArrayBuffer>
   /** Interleaved stereo samples generated since the previous call. */

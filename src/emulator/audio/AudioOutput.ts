@@ -1,4 +1,5 @@
 import workletUrl from './gb-audio.worklet.ts?worker&url'
+import type { GbAudioMessage } from './protocol.ts'
 
 const PROCESSOR_NAME = 'gb-audio'
 const UNLOCK_EVENTS = ['pointerup', 'touchend', 'click', 'keydown'] as const
@@ -44,9 +45,19 @@ export class AudioOutput {
     this.gain = new GainNode(context, { gain: 0 })
     node.connect(this.gain).connect(context.destination)
 
+    const post = (message: GbAudioMessage, transfer: Transferable[] = []) => {
+      node.port.postMessage(message, transfer)
+    }
     const channel = new MessageChannel()
-    node.port.postMessage({ port: channel.port1 }, [channel.port1])
+    post({ type: 'port', port: channel.port1 }, [channel.port1])
     this.workerPort = channel.port2
+
+    // The emulator runs while the context starts (which can take a while,
+    // notably on iOS) or is interrupted; without this, the audio it produced
+    // meanwhile would delay all later sound.
+    context.addEventListener('statechange', () => {
+      if (context.state === 'running') post({ type: 'started' })
+    })
 
     // Browsers only allow audio to start in response to a user gesture. Once
     // resumed inside a gesture, later programmatic resume() calls work.

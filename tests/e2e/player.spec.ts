@@ -240,6 +240,43 @@ test('multi-touch presses several buttons at once', async ({ page, browserName, 
   await expect(page.locator('[data-pressed]')).toHaveCount(0)
 })
 
+test('touches on the controls are cancelled, so holding one shows no magnifier', async ({
+  page,
+  browserName,
+  isMobile,
+}) => {
+  test.skip(browserName !== 'chromium' || !isMobile, 'Uses Chromium touch emulation')
+  await addTestRom(page)
+  await startGame(page)
+  // Runs after the app's own listener, which is added on load.
+  await page.evaluate(() => {
+    window.addEventListener('touchstart', (event) => {
+      document.body.dataset.touchCancelled = String(event.defaultPrevented)
+    })
+  })
+  const cdp = await page.context().newCDPSession(page)
+  const touch = async (box: { x: number; y: number; width: number; height: number } | null) => {
+    if (!box) throw new Error('Not visible')
+    const point = { x: box.x + box.width / 2, y: box.y + box.height / 2, id: 1 }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] })
+  }
+  const release = () => cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+
+  const a = page.locator('[data-button="a"]')
+  await touch(await a.boundingBox())
+  await expect(page.locator('body')).toHaveAttribute('data-touch-cancelled', 'true')
+  // The button is still pressed: pointer events are not cancelled.
+  await expect(a).toHaveAttribute('data-pressed', 'true')
+  await release()
+  await expect(a).not.toHaveAttribute('data-pressed')
+
+  // The screen keeps native touches (taps pause, menus scroll).
+  await touch(await screen(page).boundingBox())
+  await expect(page.locator('body')).toHaveAttribute('data-touch-cancelled', 'false')
+  await release()
+  await expect(screen(page)).toHaveAttribute('data-status', 'paused')
+})
+
 test('plays audio, and mute silences it', async ({ page }) => {
   // Tap the final output (after the volume control) with an analyser.
   await page.addInitScript(() => {
