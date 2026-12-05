@@ -94,9 +94,9 @@ npm run bench        # emulator core benchmarks (see bench/README.md)
 
 Every push to `main` that passes CI is published to
 [gamer-pocket.polhem.us](https://gamer-pocket.polhem.us): the `deploy` job in
-`.github/workflows/ci.yml` builds the app and commits `dist/` to the
-`gh-pages` branch, which GitHub Pages serves. `public/CNAME` sets the custom
-domain.
+`.github/workflows/ci.yml` builds the app and deploys it straight to GitHub
+Pages. In the repository's Pages settings, the source is "GitHub Actions" and
+the custom domain is `gamer-pocket.polhem.us`.
 
 To deploy under a sub-path instead, set `BASE_PATH`:
 `BASE_PATH=/gamer-pocket/ npm run build`.

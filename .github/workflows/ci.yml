@@ -48,16 +48,21 @@ jobs:
       - run: git diff --exit-code -- src/emulator/cores/
 
   # Publish main to GitHub Pages (https://gamer-pocket.polhem.us) once every
-  # check has passed, by committing the build to the gh-pages branch. The
-  # custom domain comes from public/CNAME.
+  # check has passed. The workflow deploys the build itself (Pages source:
+  # GitHub Actions); the custom domain is set in the repository's Pages
+  # settings.
   deploy:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [check, e2e, wasm]
     runs-on: ubuntu-24.04
     permissions:
-      contents: write
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     concurrency:
-      group: deploy
+      group: pages
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v5
@@ -67,22 +72,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - uses: actions/checkout@v5
+      - uses: actions/upload-pages-artifact@v4
         with:
-          ref: gh-pages
-          path: gh-pages
-      - name: Commit the build to gh-pages
-        working-directory: gh-pages
-        run: |
-          git rm -rq --ignore-unmatch .
-          cp -R ../dist/. .
-          touch .nojekyll
-          git add -A
-          if git diff --cached --quiet; then
-            echo "The site is unchanged."
-            exit 0
-          fi
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898299+github-actions[bot]@users.noreply.github.com'
-          git commit -q -m "Deploy ${GITHUB_SHA}"
-          git push origin gh-pages
+          path: dist
+      - id: deployment
+        uses: actions/deploy-pages@v4
