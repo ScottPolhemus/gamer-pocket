@@ -1,0 +1,46 @@
+/*
+ * Theme colours derive from --theme (set from settings) using CSS relative
+ * colour syntax: ±25% lightness, matching the original design.
+ *
+ * Breakpoints used across the app (CSS can't share them as variables):
+ *   horizontal:       (min-width: 667px)
+ *   3x:               (min-width: 850px) and (min-height: 500px)
+ *   4x:               (min-width: 1020px) and (min-height: 650px)
+ *   vertical-3x:      (min-height: 800px) and (min-width: 650px) and (max-width: 1024px)
+ *   micro:            (max-width: 320px)
+ *   micro-horizontal: (max-height: 500px) and (max-width: 666px) and (min-width: 529px)
+ */
+:root {
+  --theme: rebeccapurple;
+  --theme-light: hsl(from var(--theme) h s calc(l * 1.25));
+  --theme-dark: hsl(from var(--theme) h s calc(l * 0.75));
+  --raised-shadow: 4px 4px 12px 2px var(--theme-dark), -4px -4px 12px 2px var(--theme-light);
+  --pressed-shadow:
+    4px 4px 12px 2px var(--theme-light), -4px -4px 12px 2px var(--theme-dark),
+    inset 0 0 8px hsl(0 0% 0% / 0.5);
+
+  font-family: system-ui, sans-serif;
+  color-scheme: dark;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  overflow: hidden;
+  background: var(--theme);
+  overscroll-behavior: none;
+  /* The whole page is a game controller. */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#root {
+  position: absolute;
+  inset: 0;
+}

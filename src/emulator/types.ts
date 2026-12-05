@@ -1,0 +1,79 @@
+/**
+ * Core-agnostic emulator abstraction.
+ *
+ * Everything above this interface (worker host, player, UI) is independent of
+ * the emulator implementation. To try another core (e.g. an mGBA or SameBoy
+ * WebAssembly build), implement `EmulatorCore` and register it in
+ * `worker/cores.ts`. Save states are tagged with `EmulatorCore.id` because
+ * their format is core-specific; battery saves (SRAM) are portable.
+ *
+ * Implementations must not depend on DOM APIs: they run inside a Worker.
+ */
+
+export const SCREEN_WIDTH = 160
+export const SCREEN_HEIGHT = 144
+
+export const BUTTONS = ['right', 'left', 'up', 'down', 'a', 'b', 'select', 'start'] as const
+export type ButtonName = (typeof BUTTONS)[number]
+
+/** Bit for each button in a joypad mask (matches native/gamer_pocket.c). */
+export const BUTTON_BITS: Readonly<Record<ButtonName, number>> = {
+  right: 1 << 0,
+  left: 1 << 1,
+  up: 1 << 2,
+  down: 1 << 3,
+  a: 1 << 4,
+  b: 1 << 5,
+  select: 1 << 6,
+  start: 1 << 7,
+}
+
+export function buttonsToMask(buttons: Iterable<ButtonName>): number {
+  let mask = 0
+  for (const button of buttons) mask |= BUTTON_BITS[button]
+  return mask
+}
+
+export interface EmulatorCore {
+  /** Stable identifier for the core; used to tag core-specific save states. */
+  readonly id: string
+  /** Output sample rate of `takeAudio()`, in Hz. */
+  readonly sampleRate: number
+
+  /** Loads a ROM and powers on. Replaces any previously loaded ROM. */
+  loadRom(rom: Uint8Array): void
+  /** Power-cycles the currently loaded ROM. Battery RAM is reset too. */
+  reset(): void
+  /** Releases the loaded ROM. */
+  unload(): void
+  readonly loaded: boolean
+
+  /**
+   * Emulates `seconds` of real time. Returns the number of video frames
+   * completed. Throws if the emulated CPU crashes.
+   */
+  advance(seconds: number): number
+  /**
+   * RGBA8888 pixels of the most recent frame (SCREEN_WIDTH × SCREEN_HEIGHT).
+   * The returned view may be invalidated by the next call into the core.
+   */
+  frameBuffer(): Uint8ClampedArray<ArrayBuffer>
+  /** Interleaved stereo samples generated since the previous call. */
+  takeAudio(): Float32Array<ArrayBuffer>
+
+  setButtons(mask: number): void
+
+  /** Size of battery-backed cartridge RAM, or 0 if the cartridge has none. */
+  readonly saveRamSize: number
+  readSaveRam(): Uint8Array<ArrayBuffer>
+  /** Loads battery RAM. Data of the wrong size is truncated or zero-padded. */
+  writeSaveRam(data: Uint8Array): void
+  /** True if the game wrote to battery RAM since the previous call. */
+  consumeSaveRamDirty(): boolean
+
+  saveState(): Uint8Array<ArrayBuffer>
+  /** Throws if the state is invalid or from an incompatible core version. */
+  loadState(state: Uint8Array): void
+}
+
+export type CoreFactory = (options: { sampleRate: number }) => Promise<EmulatorCore>

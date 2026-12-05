@@ -1,0 +1,3 @@
+[submodule "native/binjgb"]
+	path = native/binjgb
+	url = https://github.com/binji/binjgb.git

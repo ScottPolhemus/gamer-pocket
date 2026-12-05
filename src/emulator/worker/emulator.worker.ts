@@ -1,0 +1,211 @@
+/// <reference lib="webworker" />
+/**
+ * Emulator worker: owns the emulator core, runs the frame loop, renders to an
+ * OffscreenCanvas and streams audio straight to the audio worklet, so that
+ * main-thread work (React, input handling) never stalls emulation.
+ */
+import type { EmulatorCore } from '../types.ts'
+import { SCREEN_HEIGHT, SCREEN_WIDTH } from '../types.ts'
+import type { FromWorker, ToWorker, WorkerEvent, WorkerMethods } from '../protocol.ts'
+import { createCore } from './cores.ts'
+
+declare const self: DedicatedWorkerGlobalScope
+
+/** Longest stretch of real time emulated in one step (e.g. after a hitch). */
+const MAX_STEP_SECONDS = 0.1
+/**
+ * Battery RAM is reported once the game has stopped writing to it for
+ * SAVE_RAM_QUIET_MS, or at least every SAVE_RAM_MAX_WAIT_MS for games that
+ * write to it continuously.
+ */
+const SAVE_RAM_QUIET_MS = 250
+const SAVE_RAM_MAX_WAIT_MS = 2000
+
+let core: EmulatorCore | null = null
+let ctx: OffscreenCanvasRenderingContext2D | null = null
+let audioPort: MessagePort | null = null
+
+let running = false
+let lastTime = 0
+let frameHandle: number | null = null
+/** When battery RAM was first and most recently written since the last flush. */
+let saveRamFirstWrite: number | null = null
+let saveRamLastWrite = 0
+
+const scheduleFrame: (cb: () => void) => number =
+  typeof self.requestAnimationFrame === 'function'
+    ? (cb) => self.requestAnimationFrame(cb)
+    : (cb) => self.setTimeout(cb, 1000 / 60)
+const cancelFrame: (handle: number) => void =
+  typeof self.cancelAnimationFrame === 'function'
+    ? (handle) => {
+        self.cancelAnimationFrame(handle)
+      }
+    : (handle) => {
+        self.clearTimeout(handle)
+      }
+
+function emit(event: WorkerEvent, transfer: Transferable[] = []): void {
+  self.postMessage({ kind: 'event', event } satisfies FromWorker, transfer)
+}
+
+function requireCore(): EmulatorCore {
+  if (!core) throw new Error('Emulator not initialized')
+  return core
+}
+
+function draw(): void {
+  if (!ctx || !core?.loaded) return
+  ctx.putImageData(new ImageData(core.frameBuffer(), SCREEN_WIDTH, SCREEN_HEIGHT), 0, 0)
+}
+
+function flushSaveRam(): void {
+  if (saveRamFirstWrite === null || !core?.loaded) return
+  saveRamFirstWrite = null
+  const data = core.readSaveRam()
+  emit({ type: 'saveRam', data }, [data.buffer])
+}
+
+function tick(): void {
+  frameHandle = null
+  if (!running || !core) return
+  const now = performance.now()
+  const seconds = Math.min((now - lastTime) / 1000, MAX_STEP_SECONDS)
+  lastTime = now
+
+  try {
+    if (core.advance(seconds) > 0) draw()
+  } catch (error) {
+    stopLoop()
+    emit({ type: 'crash', message: error instanceof Error ? error.message : String(error) })
+    return
+  }
+
+  const samples = core.takeAudio()
+  if (audioPort && samples.length) audioPort.postMessage(samples, [samples.buffer])
+
+  if (core.consumeSaveRamDirty()) {
+    saveRamFirstWrite ??= now
+    saveRamLastWrite = now
+  }
+  if (
+    saveRamFirstWrite !== null &&
+    (now - saveRamLastWrite >= SAVE_RAM_QUIET_MS || now - saveRamFirstWrite >= SAVE_RAM_MAX_WAIT_MS)
+  ) {
+    flushSaveRam()
+  }
+
+  frameHandle = scheduleFrame(tick)
+}
+
+function stopLoop(): void {
+  running = false
+  if (frameHandle !== null) cancelFrame(frameHandle)
+  frameHandle = null
+}
+
+const methods: WorkerMethods = {
+  async init({ canvas, audioPort: port, sampleRate }) {
+    canvas.width = SCREEN_WIDTH
+    canvas.height = SCREEN_HEIGHT
+    ctx = canvas.getContext('2d', { alpha: true })
+    audioPort = port
+    core = await createCore({ sampleRate })
+  },
+
+  load({ rom, saveRam, state }) {
+    const emulator = requireCore()
+    stopLoop()
+    saveRamFirstWrite = null
+    emulator.loadRom(rom)
+    if (saveRam) emulator.writeSaveRam(saveRam)
+    if (state) emulator.loadState(state)
+    emulator.consumeSaveRamDirty()
+    return { coreId: emulator.id, saveRamSize: emulator.saveRamSize }
+  },
+
+  reset({ saveRam }) {
+    const emulator = requireCore()
+    saveRamFirstWrite = null
+    emulator.reset()
+    if (saveRam) emulator.writeSaveRam(saveRam)
+    emulator.consumeSaveRamDirty()
+  },
+
+  run() {
+    if (running) return
+    requireCore()
+    running = true
+    lastTime = performance.now()
+    frameHandle = scheduleFrame(tick)
+  },
+
+  stop() {
+    stopLoop()
+    flushSaveRam()
+  },
+
+  async snapshot() {
+    const emulator = requireCore()
+    const state = emulator.saveState()
+    if (!ctx) throw new Error('Emulator not initialized')
+    draw()
+    const screenshot = await ctx.canvas.convertToBlob({ type: 'image/png' })
+    return { coreId: emulator.id, state, screenshot }
+  },
+
+  readSaveRam() {
+    return requireCore().readSaveRam()
+  },
+
+  async showImage({ image }) {
+    if (!ctx) return
+    ctx.clearRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT)
+    if (image) {
+      const bitmap = await createImageBitmap(image)
+      ctx.drawImage(bitmap, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT)
+      bitmap.close()
+    }
+  },
+
+  unload() {
+    stopLoop()
+    flushSaveRam()
+    core?.unload()
+    ctx?.clearRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT)
+  },
+}
+
+/** Buffers in results are transferred rather than copied. */
+function transferables(result: unknown): Transferable[] {
+  if (result instanceof Uint8Array) return [result.buffer]
+  if (result && typeof result === 'object' && 'state' in result) {
+    if (result.state instanceof Uint8Array) return [result.state.buffer]
+  }
+  return []
+}
+
+// Calls are processed strictly in order.
+let queue: Promise<unknown> = Promise.resolve()
+
+self.onmessage = (event: MessageEvent<ToWorker>) => {
+  const message = event.data
+  if (message.kind === 'notify') {
+    core?.setButtons(message.params.mask)
+    return
+  }
+
+  const { id, method, params } = message
+  queue = queue.then(async () => {
+    try {
+      const result: unknown = await methods[method](params as never)
+      self.postMessage({ kind: 'result', id, result } satisfies FromWorker, transferables(result))
+    } catch (error) {
+      self.postMessage({
+        kind: 'error',
+        id,
+        message: error instanceof Error ? error.message : String(error),
+      } satisfies FromWorker)
+    }
+  })
+}

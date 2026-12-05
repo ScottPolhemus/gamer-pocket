@@ -1,0 +1,151 @@
+.menu {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.body {
+  flex: 1;
+}
+
+.bodyPaused {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+}
+
+.footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.title {
+  margin: 1rem 0;
+  font-weight: normal;
+  font-size: 1rem;
+  font-family: sans-serif;
+  text-align: center;
+  color: white;
+}
+
+.error {
+  composes: title;
+  color: hsl(0 0% 100% / 0.85);
+  cursor: pointer;
+}
+
+.control {
+  appearance: none;
+  width: 100%;
+  padding: 0.5rem;
+  margin: 0;
+  font-size: 1.25rem;
+  border: 0;
+  border-radius: 4px;
+  outline: none;
+
+  &:focus-visible {
+    outline: 2px solid white;
+    outline-offset: 2px;
+  }
+}
+
+.select {
+  composes: control;
+  color: black;
+  background: linear-gradient(to top, hsl(0 0% 75%) 25%, white);
+  box-shadow: 0 0.5rem 1rem hsl(0 0% 100% / 0.25);
+}
+
+.button {
+  composes: control;
+  position: relative;
+  background: linear-gradient(to top, hsl(0 0% 62%) 25%, lightgray);
+  box-shadow: 0 0.5rem 1rem hsl(0 0% 0% / 0.25);
+  border: 1px solid gray;
+  color: hsl(0 0% 40%);
+  text-shadow: -1px -1px 0 hsl(0 0% 5% / 0.25);
+
+  &:active {
+    box-shadow: 0 0 1rem hsl(0 0% 0% / 0.25);
+    transform: scale(0.99);
+  }
+
+  &:disabled {
+    opacity: 0.6;
+  }
+}
+
+.group :is(.button, .select) {
+  margin-bottom: 1.5rem;
+}
+
+.horizontal {
+  display: flex;
+  margin-bottom: 1.5rem;
+
+  & .button {
+    margin-left: 0.25rem;
+  }
+
+  & .button:first-child {
+    margin-left: 0;
+    margin-right: 0.25rem;
+  }
+}
+
+.hiddenInput {
+  display: none;
+}
+
+/* Mute / settings toggles */
+
+.toggle {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: default;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.toggleInput {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.toggleOutline {
+  composes: button;
+  display: inline-block;
+  width: auto;
+  line-height: 0;
+
+  .toggleInput:checked + & {
+    background: linear-gradient(to top, hsl(33 100% 37.5%) 25%, darkorange);
+    box-shadow: 0 0.5rem 1rem hsl(33 100% 50% / 0.25);
+  }
+
+  .toggleInput:focus-visible + &,
+  .toggle:focus-visible > & {
+    outline: 2px solid white;
+    outline-offset: 2px;
+  }
+}
+
+.toggle:focus-visible {
+  outline: none;
+}
+
+.toggleText {
+  display: inline-block;
+  margin: 0 0.5rem;
+  font-family: sans-serif;
+  color: hsl(0 0% 100% / 0.5);
+}

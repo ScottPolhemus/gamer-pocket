@@ -1,0 +1,21 @@
+/* Minimal freestanding libc shim. Logging is compiled out on wasm. */
+#ifndef GP_STDIO_H_
+#define GP_STDIO_H_
+#include <stddef.h>
+typedef struct FILE FILE;
+#define stderr ((FILE*)0)
+#define stdout ((FILE*)0)
+#define printf(...) ((void)0)
+#define fprintf(...) ((void)0)
+#define SEEK_SET 0
+#define SEEK_END 2
+/* Declared for binjgb's desktop-only file helpers, which are dead code on
+ * wasm and removed by the optimizer; the linker fails if any survive. */
+FILE* fopen(const char* path, const char* mode);
+int fclose(FILE* f);
+int fseek(FILE* f, long offset, int whence);
+long ftell(FILE* f);
+size_t fread(void* ptr, size_t size, size_t count, FILE* f);
+size_t fwrite(const void* ptr, size_t size, size_t count, FILE* f);
+int snprintf(char* buf, size_t size, const char* fmt, ...);
+#endif

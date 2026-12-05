@@ -1,27 +1,41 @@
-import { defineConfig } from 'vite'
-import reactRefresh from '@vitejs/plugin-react-refresh'
+import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
-import eslintPlugin from 'vite-plugin-eslint'
+import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
-  base: process.env.ASSET_PATH || `/`,
+  // Deploying under a sub-path (e.g. GitHub Pages): BASE_PATH=/gamer-pocket/ npm run build
+  base: process.env.BASE_PATH ?? '/',
   plugins: [
-    eslintPlugin(),
-    reactRefresh(),
+    react(),
     VitePWA({
+      registerType: 'autoUpdate',
+      includeAssets: ['icon.svg'],
+      manifest: {
+        name: 'Gamer Pocket',
+        short_name: 'Gamer Pocket',
+        description: 'A pocket-sized Game Boy player for the web.',
+        display: 'standalone',
+        orientation: 'any',
+        background_color: '#663399',
+        theme_color: '#663399',
+        icons: [{ src: 'icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }],
+      },
       workbox: {
+        globPatterns: ['**/*.{js,css,html,svg,wasm}'],
         clientsClaim: true,
         skipWaiting: true,
       },
     }),
   ],
-  build: {
-    outDir: 'build',
+  worker: {
+    format: 'es',
   },
-  server: {
-    strictPort: true,
-    hmr: {
-      port: process.env.PROJECT_ID ? 443 : undefined, // Run the websocket server on the SSL port
-    },
+  build: {
+    target: 'es2023',
+  },
+  test: {
+    include: ['tests/unit/**/*.test.{ts,tsx}'],
+    environment: 'node',
+    restoreMocks: true,
   },
 })

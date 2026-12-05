@@ -1,0 +1,84 @@
+.container {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1;
+}
+
+.left {
+  order: 1;
+
+  @media (min-height: 800px) and (min-width: 650px) and (max-width: 1024px) {
+    margin-left: 48px;
+  }
+
+  @media (max-height: 500px) and (max-width: 666px) and (min-width: 529px) {
+    margin-left: 4px;
+  }
+
+  @media (min-width: 636px) {
+    order: 0;
+  }
+}
+
+.right {
+  order: 2;
+
+  @media (min-height: 800px) and (min-width: 650px) and (max-width: 1024px) {
+    margin-right: 48px;
+  }
+
+  @media (max-height: 500px) and (max-width: 666px) and (min-width: 529px) {
+    margin-right: 4px;
+  }
+}
+
+.bottom {
+  order: 3;
+  align-self: center;
+  margin: 0 auto;
+  width: 100%;
+
+  @media (max-width: 320px) {
+    margin-bottom: 1rem;
+  }
+
+  @media (max-height: 500px) and (max-width: 666px) and (min-width: 529px) {
+    margin-bottom: 9px;
+  }
+}
+
+/* Sized from the group's design size (--w, --h) at ½ scale. */
+.inner {
+  position: relative;
+  display: block;
+  width: calc(var(--w) * 1px / 2);
+  height: calc(var(--h) * 1px / 2);
+}
+
+.left .inner,
+.right .inner {
+  @media (max-height: 500px) and (max-width: 666px) and (min-width: 529px) {
+    width: calc(var(--w) * 1px / 3);
+    height: calc(var(--h) * 1px / 3);
+  }
+}
+
+.outline {
+  position: absolute;
+  display: block;
+  z-index: -1;
+  background: linear-gradient(-30deg, hsl(0 0% 0% / 0.5) 25%, hsl(0 0% 0% / 0));
+  overflow: hidden;
+  transition: 75ms;
+  box-shadow: var(--raised-shadow);
+}
+
+.circle {
+  border-radius: 100%;
+}
+
+.pressed {
+  box-shadow: var(--pressed-shadow);
+}

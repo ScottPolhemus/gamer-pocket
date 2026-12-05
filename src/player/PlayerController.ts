@@ -1,0 +1,439 @@
+import { InvalidRomError, sha256Hex } from '../emulator/cartridge.ts'
+import type { EmulatorHost } from '../emulator/EmulatorHost.ts'
+import { BUILT_IN_GAMES, type CatalogEntry } from './catalog.ts'
+import type { GameLibrary } from './GameLibrary.ts'
+
+/**
+ * - idle: no game selected (start menu)
+ * - loading: fetching a game
+ * - ready: a game is selected but not started (start menu with Start/Resume)
+ * - running: playing
+ * - paused: pause menu; either the live session or a saved state restored
+ *   from a previous visit (the screen shows its screenshot)
+ */
+export type PlayerStatus = 'idle' | 'loading' | 'ready' | 'running' | 'paused'
+
+export interface GameOption {
+  id: string
+  title: string
+}
+
+export interface PlayerState {
+  status: PlayerStatus
+  /** Games in the library plus built-in games not yet downloaded. */
+  games: readonly GameOption[]
+  game: GameOption | null
+  /** The selected game has a saved state (from pausing or leaving the page). */
+  hasSaveState: boolean
+  /** The selected game has battery save data. */
+  hasSaveRam: boolean
+  error: string | null
+}
+
+/** The parts of EmulatorHost the controller uses (a seam for tests). */
+export type EmulatorDriver = Pick<
+  EmulatorHost,
+  | 'setEventHandlers'
+  | 'load'
+  | 'run'
+  | 'stop'
+  | 'snapshot'
+  | 'showImage'
+  | 'unload'
+  | 'setButtons'
+  | 'setVolume'
+>
+
+export interface PlayerControllerOptions {
+  emulator: EmulatorDriver
+  library: GameLibrary
+  /** Remembers the last game played. Defaults to localStorage. */
+  storage?: Storage
+  catalog?: readonly CatalogEntry[]
+  /** Base URL for relative catalog URLs. */
+  baseUrl?: string
+}
+
+const LAST_GAME_KEY = 'gamer-pocket:last-game'
+
+const INITIAL_STATE: PlayerState = {
+  status: 'idle',
+  games: [],
+  game: null,
+  hasSaveState: false,
+  hasSaveRam: false,
+  error: null,
+}
+
+function errorMessage(error: unknown): string {
+  if (error instanceof InvalidRomError) return "That file isn't a Game Boy ROM."
+  return error instanceof Error ? error.message : String(error)
+}
+
+/**
+ * Orchestrates the emulator, the game library and the page lifecycle.
+ * UI-framework agnostic: subscribe() + getState() fit React's
+ * useSyncExternalStore. Actions run one at a time, in call order.
+ */
+export class PlayerController {
+  private readonly emulator: EmulatorDriver
+  private readonly library: GameLibrary
+  private readonly storage: Storage
+  private readonly catalog: readonly CatalogEntry[]
+  private readonly baseUrl: string
+
+  private state: PlayerState = INITIAL_STATE
+  private readonly listeners = new Set<() => void>()
+  private queue: Promise<unknown> = Promise.resolve()
+
+  /** ROM of the selected game. */
+  private rom: Uint8Array<ArrayBuffer> | null = null
+  /** Game whose session is loaded in the emulator (receives its SRAM). */
+  private liveGameId: string | null = null
+  /** Latest joypad input, applied whenever play (re)starts. */
+  private buttons = 0
+  /** Running, but suspended because the page is hidden. */
+  private suspended = false
+  /** Battery RAM writes in flight; awaited before reading SRAM back. */
+  private saveRamWrites: Promise<void> = Promise.resolve()
+
+  constructor(options: PlayerControllerOptions) {
+    this.emulator = options.emulator
+    this.library = options.library
+    this.storage = options.storage ?? localStorage
+    this.catalog = options.catalog ?? BUILT_IN_GAMES
+    this.baseUrl = options.baseUrl ?? document.baseURI
+
+    this.emulator.setEventHandlers({
+      onSaveRam: (data) => {
+        this.handleSaveRam(data)
+      },
+      onCrash: (message) => {
+        this.liveGameId = null
+        this.setState({ status: 'paused', error: message })
+      },
+    })
+  }
+
+  // --- State ---------------------------------------------------------------
+
+  getState = (): PlayerState => this.state
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
+  }
+
+  private setState(patch: Partial<PlayerState>): void {
+    this.state = { ...this.state, ...patch }
+    for (const listener of this.listeners) listener()
+  }
+
+  // --- Actions -------------------------------------------------------------
+
+  /** Loads the library and restores the last session's pause screen. */
+  init(): Promise<void> {
+    return this.action(async () => {
+      await this.refreshGames()
+      const lastGameId = this.storage.getItem(LAST_GAME_KEY)
+      if (!lastGameId) return
+
+      const [game, saved, rom] = await Promise.all([
+        this.library.getGame(lastGameId),
+        this.library.getSaveState(lastGameId),
+        this.library.getRom(lastGameId),
+      ])
+      if (!game || !saved || !rom) return
+
+      this.rom = rom
+      await this.emulator.showImage(saved.screenshot)
+      this.setState({
+        status: 'paused',
+        game: { id: game.id, title: game.title },
+        hasSaveState: true,
+        hasSaveRam: !!(await this.library.getSaveRam(game.id)),
+      })
+    })
+  }
+
+  selectGame(id: string | null): Promise<void> {
+    return this.action(async () => {
+      await this.closeSession()
+      if (!id) {
+        this.setState({ status: 'idle', game: null, hasSaveState: false, hasSaveRam: false })
+        return
+      }
+
+      const option = this.state.games.find((g) => g.id === id) ?? { id, title: '…' }
+      this.setState({ status: 'loading', game: option, error: null })
+      this.rom = (await this.library.getRom(id)) ?? (await this.downloadCatalogGame(id))
+      await this.refreshGames()
+      const [hasSaveState, saveRam] = await Promise.all([
+        this.library.hasSaveState(id),
+        this.library.getSaveRam(id),
+      ])
+      this.setState({ status: 'ready', hasSaveState, hasSaveRam: !!saveRam })
+    })
+  }
+
+  /** Adds a ROM file to the library and selects it. */
+  async addRomFile(file: File): Promise<void> {
+    const id = await this.action(async () => {
+      const rom = new Uint8Array(await file.arrayBuffer())
+      const game = await this.library.addRom(rom, file.name)
+      await this.refreshGames()
+      return game.id
+    })
+    if (id) await this.selectGame(id)
+  }
+
+  /** Starts the selected game from power-on (battery saves are kept). */
+  start(): Promise<void> {
+    return this.action(async () => {
+      const { id } = this.requireGame()
+      const rom = this.requireRom()
+      const saveRam = await this.readSaveRam(id)
+      await this.emulator.load({ rom, saveRam })
+      this.liveGameId = id
+      await this.play()
+    })
+  }
+
+  /** Continues the live session, or restores the saved state. */
+  resume(): Promise<void> {
+    return this.action(async () => {
+      if (this.state.status === 'paused' && this.liveGameId) {
+        await this.play()
+        return
+      }
+
+      const { id } = this.requireGame()
+      const rom = this.requireRom()
+      const [saved, saveRam] = await Promise.all([
+        this.library.getSaveState(id),
+        this.readSaveRam(id),
+      ])
+      try {
+        await this.emulator.load({ rom, saveRam, state: saved?.state })
+      } catch (error) {
+        // e.g. a state saved by a different emulator core.
+        await this.emulator.load({ rom, saveRam })
+        this.setState({ error: `Couldn't restore the saved game (${errorMessage(error)}).` })
+      }
+      this.liveGameId = id
+      await this.play()
+    })
+  }
+
+  /** Pauses, saving a state to resume from later. */
+  pause(): Promise<void> {
+    return this.action(async () => {
+      if (this.state.status !== 'running') return
+      this.emulator.setButtons(0)
+      await this.emulator.stop()
+      this.setState({ status: 'paused' })
+      await this.saveSnapshot()
+    })
+  }
+
+  /** Tapping the screen pauses or resumes. */
+  togglePause(): Promise<void> {
+    return this.state.status === 'running' ? this.pause() : this.resume()
+  }
+
+  /** Power-cycles the current game (battery saves are kept). */
+  restart(): Promise<void> {
+    return this.start()
+  }
+
+  /** Leaves the current game for the start menu. */
+  changeGame(): Promise<void> {
+    return this.action(async () => {
+      if (this.state.status === 'running') {
+        await this.emulator.stop()
+        await this.saveSnapshot()
+      }
+      await this.closeSession()
+      await this.emulator.showImage(null)
+      this.rom = null
+      this.storage.removeItem(LAST_GAME_KEY)
+      this.setState({ status: 'idle', game: null, hasSaveState: false, hasSaveRam: false })
+    })
+  }
+
+  /** The current game's battery save, for download. */
+  async exportSaveRam(): Promise<{ data: Uint8Array<ArrayBuffer>; fileName: string } | null> {
+    return this.enqueue(async () => {
+      const game = this.state.game
+      if (!game) return null
+      const data = await this.readSaveRam(game.id)
+      return data ? { data, fileName: `${game.title}.sav` } : null
+    })
+  }
+
+  /** Replaces the current game's battery save, then restarts it. */
+  async importSaveRam(data: Uint8Array<ArrayBuffer>): Promise<void> {
+    await this.action(async () => {
+      const { id } = this.requireGame()
+      await this.saveRamWrites
+      await this.library.putSaveRam(id, data)
+      this.setState({ hasSaveRam: true })
+    })
+    await this.restart()
+  }
+
+  dismissError(): void {
+    this.setState({ error: null })
+  }
+
+  /** Joypad input; applied immediately rather than queued. */
+  setButtons(mask: number): void {
+    this.buttons = mask
+    this.emulator.setButtons(this.state.status === 'running' ? mask : 0)
+  }
+
+  setVolume(volume: number): void {
+    this.emulator.setVolume(volume)
+  }
+
+  // --- Page lifecycle -----------------------------------------------------
+
+  /** Saves on blur and suspends while hidden. Returns a cleanup function. */
+  connectLifecycle(target: Window = window): () => void {
+    const doc = target.document
+    const onHide = () => {
+      if (this.state.status !== 'running' || this.suspended) return
+      this.suspended = true
+      void this.enqueue(async () => {
+        await this.emulator.stop()
+        await this.saveSnapshot()
+      })
+    }
+    const onShow = () => {
+      if (!this.suspended) return
+      this.suspended = false
+      void this.enqueue(async () => {
+        if (this.state.status === 'running') await this.emulator.run()
+      })
+    }
+    const onVisibilityChange = () => {
+      if (doc.visibilityState === 'hidden') onHide()
+      else onShow()
+    }
+    const onBlur = () => {
+      if (this.state.status !== 'running' || this.suspended) return
+      void this.enqueue(() => this.saveSnapshot())
+    }
+
+    doc.addEventListener('visibilitychange', onVisibilityChange)
+    target.addEventListener('pagehide', onHide)
+    target.addEventListener('pageshow', onShow)
+    target.addEventListener('blur', onBlur)
+    return () => {
+      doc.removeEventListener('visibilitychange', onVisibilityChange)
+      target.removeEventListener('pagehide', onHide)
+      target.removeEventListener('pageshow', onShow)
+      target.removeEventListener('blur', onBlur)
+    }
+  }
+
+  // --- Internals -----------------------------------------------------------
+
+  private enqueue<T>(op: () => Promise<T>): Promise<T> {
+    const result = this.queue.then(op)
+    this.queue = result.catch(() => undefined)
+    return result
+  }
+
+  /** Runs an action in the queue, reporting failures in `state.error`. */
+  private action<T>(op: () => Promise<T>): Promise<T | undefined> {
+    return this.enqueue(async () => {
+      if (this.state.error) this.setState({ error: null })
+      try {
+        return await op()
+      } catch (error) {
+        console.error(error)
+        const { status, game } = this.state
+        this.setState({
+          error: errorMessage(error),
+          status: status === 'loading' ? (game && this.rom ? 'ready' : 'idle') : status,
+          ...(status === 'loading' && !this.rom ? { game: null } : {}),
+        })
+        return undefined
+      }
+    })
+  }
+
+  private async play(): Promise<void> {
+    this.emulator.setButtons(this.buttons)
+    await this.emulator.run()
+    const { game } = this.state
+    if (game) this.storage.setItem(LAST_GAME_KEY, game.id)
+    this.suspended = false
+    this.setState({ status: 'running' })
+  }
+
+  private async saveSnapshot(): Promise<void> {
+    const gameId = this.liveGameId
+    if (!gameId) return
+    const { coreId, state, screenshot } = await this.emulator.snapshot()
+    await this.library.putSaveState({ gameId, coreId, state, screenshot, savedAt: Date.now() })
+    if (this.state.game?.id === gameId) this.setState({ hasSaveState: true })
+  }
+
+  /** Unloads the live session (flushing its battery save). */
+  private async closeSession(): Promise<void> {
+    if (!this.liveGameId) return
+    await this.emulator.unload()
+    this.liveGameId = null
+  }
+
+  private handleSaveRam(data: Uint8Array<ArrayBuffer>): void {
+    const gameId = this.liveGameId
+    if (!gameId || !data.length) return
+    this.saveRamWrites = this.saveRamWrites
+      .then(() => this.library.putSaveRam(gameId, data))
+      .then(() => {
+        if (this.state.game?.id === gameId) this.setState({ hasSaveRam: true })
+      })
+      .catch((error: unknown) => {
+        console.error('Failed to store save data', error)
+      })
+  }
+
+  private async readSaveRam(gameId: string): Promise<Uint8Array<ArrayBuffer> | undefined> {
+    await this.saveRamWrites
+    return this.library.getSaveRam(gameId)
+  }
+
+  private async refreshGames(): Promise<void> {
+    const library = await this.library.listGames()
+    const ids = new Set(library.map((g) => g.id))
+    const games = [
+      ...library.map(({ id, title }) => ({ id, title })),
+      ...this.catalog.filter((g) => !ids.has(g.id)).map(({ id, title }) => ({ id, title })),
+    ].sort((a, b) => a.title.localeCompare(b.title))
+    this.setState({ games })
+  }
+
+  private async downloadCatalogGame(id: string): Promise<Uint8Array<ArrayBuffer>> {
+    const entry = this.catalog.find((g) => g.id === id)
+    if (!entry) throw new Error('Game not found')
+    const response = await fetch(new URL(entry.url, this.baseUrl))
+    if (!response.ok) throw new Error(`Download failed (${response.status})`)
+    const rom = new Uint8Array(await response.arrayBuffer())
+    if ((await sha256Hex(rom)) !== entry.id) throw new Error('Download was corrupted')
+    await this.library.addRom(rom, entry.title)
+    return rom
+  }
+
+  private requireGame(): GameOption {
+    if (!this.state.game) throw new Error('No game selected')
+    return this.state.game
+  }
+
+  private requireRom(): Uint8Array<ArrayBuffer> {
+    if (!this.rom) throw new Error('No game selected')
+    return this.rom
+  }
+}
