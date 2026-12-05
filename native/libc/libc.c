@@ -358,6 +358,13 @@ double(round)(double x) {
   return t;
 }
 
+/* Likewise fminf (wasm's f32.min differs on NaN): the other operand wins. */
+float(fminf)(float a, float b) {
+  if (isnan(a)) return b;
+  if (isnan(b)) return a;
+  return a < b ? a : b;
+}
+
 int abs(int x) { return x < 0 ? -x : x; }
 
 static unsigned long s_rand_state = 1;

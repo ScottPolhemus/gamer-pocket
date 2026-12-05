@@ -38,6 +38,8 @@ export interface Settings {
   /** The emulator core new games start on. */
   core: CoreId
   camera: CameraSource
+  /** Rumble cartridges shake the gamepad (or the device). */
+  rumble: boolean
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -46,6 +48,7 @@ export const DEFAULT_SETTINGS: Settings = {
   muted: false,
   core: DEFAULT_CORE,
   camera: 'user',
+  rumble: true,
 }
 
 const STORAGE_KEY = 'gamer-pocket:settings'
@@ -62,6 +65,7 @@ function parse(raw: string | null): Settings {
       settings.screenFilter = stored.screenFilter as ScreenFilter
     }
     if (typeof stored.muted === 'boolean') settings.muted = stored.muted
+    if (typeof stored.rumble === 'boolean') settings.rumble = stored.rumble
     if (isCoreId(stored.core)) settings.core = stored.core
     if (CAMERA_SOURCES.some((c) => c.value === stored.camera)) {
       settings.camera = stored.camera as CameraSource

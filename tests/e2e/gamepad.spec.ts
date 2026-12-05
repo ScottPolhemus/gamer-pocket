@@ -1,8 +1,10 @@
 import type { Page } from '@playwright/test'
 
-import { makeTiltTestRom } from '../fixtures/testRom.ts'
+import { supportsRumble } from '../../src/emulator/types.ts'
+import { makeRumbleTestRom, makeTiltTestRom } from '../fixtures/testRom.ts'
 import {
   addTestRom,
+  tapScreen,
   expect,
   expectShade,
   openApp,
@@ -17,7 +19,12 @@ interface TestPad {
   axes: number[]
 }
 
-/** A connected standard gamepad, controlled with setPad(). */
+/** The gamepad's vibration: the strength it was last asked for (0 once reset). */
+function padRumble(page: Page): Promise<number> {
+  return page.evaluate(() => (window as unknown as { testRumble: number }).testRumble)
+}
+
+/** A connected standard gamepad that can rumble, controlled with setPad(). */
 test.beforeEach(async ({ page, core }) => {
   await page.addInitScript(() => {
     const pad = {
@@ -28,8 +35,19 @@ test.beforeEach(async ({ page, core }) => {
       timestamp: 0,
       axes: [0, 0, 0, 0],
       buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })),
+      vibrationActuator: {
+        playEffect(_type: string, params: { strongMagnitude: number }) {
+          ;(window as unknown as { testRumble: number }).testRumble = params.strongMagnitude
+          return Promise.resolve('complete')
+        },
+        reset() {
+          ;(window as unknown as { testRumble: number }).testRumble = 0
+          return Promise.resolve('complete')
+        },
+      },
     }
     ;(window as unknown as { testPad: unknown }).testPad = pad
+    ;(window as unknown as { testRumble: number }).testRumble = 0
     navigator.getGamepads = () => [pad as unknown as Gamepad]
   })
   await openApp(page, core)
@@ -73,4 +91,22 @@ test("a gamepad's right stick tilts tilt cartridges", async ({ page }) => {
   await expectShade(page, SHADES.white)
   await setPad(page, [])
   await expectShade(page, SHADES.lightGray)
+})
+
+test('rumble cartridges rumble the gamepad while playing', async ({ page, core }) => {
+  test.skip(!supportsRumble(core), `${core} has no rumble`)
+  await addTestRom(page, makeRumbleTestRom())
+  await startGame(page)
+
+  await setPad(page, [1]) // A runs the motor.
+  await expect.poll(() => padRumble(page)).toBe(1)
+  await setPad(page, [])
+  await expect.poll(() => padRumble(page)).toBe(0)
+
+  // Pausing stops it.
+  await setPad(page, [1])
+  await expect.poll(() => padRumble(page)).toBe(1)
+  await tapScreen(page)
+  await expect(screen(page)).toHaveAttribute('data-status', 'paused')
+  await expect.poll(() => padRumble(page)).toBe(0)
 })

@@ -132,6 +132,27 @@ export function makeCameraTestRom(): Uint8Array<ArrayBuffer> {
   return makeRom(CAMERA_PROGRAM, CARTRIDGE_POCKET_CAMERA, 0x04)
 }
 
+export const CARTRIDGE_MBC5_RUMBLE = 0x1c
+
+// prettier-ignore
+const RUMBLE_PROGRAM = [
+  // loop:
+  0x3e, 0x10,       // 0150 ld a, $10       ; select action buttons
+  0xe0, 0x00,       // 0152 ldh ($00), a
+  0xf0, 0x00,       // 0154 ldh a, ($00)
+  0xf0, 0x00,       // 0156 ldh a, ($00)    ; read twice to settle
+  0x2f,             // 0158 cpl
+  0xe6, 0x01,       // 0159 and $01         ; A pressed
+  0x07, 0x07, 0x07, // 015b rlca x3         ; to bit 3: the motor
+  0xea, 0x00, 0x40, // 015e ld ($4000), a
+  0x18, 0xed,       // 0161 jr loop
+]
+
+/** An MBC5 + RUMBLE ROM that runs the motor while A is held. */
+export function makeRumbleTestRom(): Uint8Array<ArrayBuffer> {
+  return makeRom(RUMBLE_PROGRAM, CARTRIDGE_MBC5_RUMBLE, 0x00)
+}
+
 // prettier-ignore
 const PRINTER_PROGRAM = [
   0x21, 0x00, 0x02, // 0150 ld hl, $0200     ; packets

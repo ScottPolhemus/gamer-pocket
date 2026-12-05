@@ -20,6 +20,8 @@ const MAX_STEP_SECONDS = 0.1
  */
 const SAVE_RAM_QUIET_MS = 250
 const SAVE_RAM_MAX_WAIT_MS = 2000
+/** Rumble strengths are reported in steps of 1/RUMBLE_STEPS, rounded up. */
+const RUMBLE_STEPS = 8
 
 /** The core with a game loaded (or last used). */
 let core: EmulatorCore | null = null
@@ -35,6 +37,8 @@ let frameHandle: number | null = null
 /** When battery RAM was first and most recently written since the last flush. */
 let saveRamFirstWrite: number | null = null
 let saveRamLastWrite = 0
+/** The rumble strength last reported. */
+let rumble = 0
 
 const scheduleFrame: (cb: () => void) => number =
   typeof self.requestAnimationFrame === 'function'
@@ -74,6 +78,13 @@ function draw(): void {
   ctx.putImageData(new ImageData(core.frameBuffer(), SCREEN_WIDTH, SCREEN_HEIGHT), 0, 0)
 }
 
+function reportRumble(strength: number): void {
+  const step = Math.ceil(Math.min(Math.max(strength, 0), 1) * RUMBLE_STEPS) / RUMBLE_STEPS
+  if (step === rumble) return
+  rumble = step
+  emit({ type: 'rumble', strength: step })
+}
+
 function flushSaveRam(): void {
   if (saveRamFirstWrite === null || !core?.loaded) return
   saveRamFirstWrite = null
@@ -100,6 +111,7 @@ function tick(): void {
   if (audioPort && samples.length) audioPort.postMessage(samples, [samples.buffer])
 
   for (const strip of core.takePrints()) emit({ type: 'print', strip }, [strip.pixels.buffer])
+  reportRumble(core.rumble())
 
   if (core.consumeSaveRamDirty()) {
     saveRamFirstWrite ??= now
@@ -119,6 +131,8 @@ function stopLoop(): void {
   running = false
   if (frameHandle !== null) cancelFrame(frameHandle)
   frameHandle = null
+  // The motor stops with the game (paused, hidden, crashed or closed).
+  reportRumble(0)
 }
 
 const methods: WorkerMethods = {

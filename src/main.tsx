@@ -4,6 +4,7 @@ import { registerSW } from 'virtual:pwa-register'
 
 import { EmulatorHost } from './emulator/EmulatorHost.ts'
 import { GameInput } from './input/GameInput.ts'
+import { Rumble } from './input/Rumble.ts'
 import { GameLibrary } from './player/GameLibrary.ts'
 import { migrateLegacyData } from './player/legacyMigration.ts'
 import { PlayerController } from './player/PlayerController.ts'
@@ -35,9 +36,11 @@ try {
       controller.showNotice(message)
     },
   })
+  const rumble = new Rumble({ enabled: () => settingsStore.get().rumble })
   const controller = new PlayerController({
     emulator,
     sensors,
+    rumble,
     library,
     core: () => settingsStore.get().core,
   })

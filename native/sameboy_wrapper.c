@@ -102,6 +102,8 @@ static uint32_t s_print_capacity; /* Rows. */
 static uint32_t s_print_rows;
 static uint8_t s_print_margins; /* Lines fed before (high nibble) and after. */
 static bool s_print_ready;
+/* The Rumble Pak motor's duty cycle over the last frame, 0 to 1. */
+static double s_rumble;
 
 /* ---- libc hooks ------------------------------------------------------- */
 
@@ -131,6 +133,12 @@ static void on_sample(GB_gameboy_t* gb, GB_sample_t* sample) {
   s_audio[s_audio_count * 2] = sample->left;
   s_audio[s_audio_count * 2 + 1] = sample->right;
   s_audio_count++;
+}
+
+/* Called once a frame for rumble cartridges, with the motor's duty cycle. */
+static void on_rumble(GB_gameboy_t* gb, double amplitude) {
+  (void)gb;
+  s_rumble = amplitude;
 }
 
 static uint8_t camera_pixel(GB_gameboy_t* gb, uint8_t x, uint8_t y) {
@@ -258,6 +266,11 @@ int gp_new(void* rom, size_t rom_size, uint32_t audio_frequency, uint32_t audio_
 
   GB_reset(s_gb);
   s_ticks8 = 0;
+  /* Rumble cartridges (MBC5 + RUMBLE) only; SameBoy can also make it up
+   * from the sound of other games, which isn't wanted here. */
+  GB_set_rumble_mode(s_gb, GB_RUMBLE_CARTRIDGE_ONLY);
+  GB_set_rumble_callback(s_gb, on_rumble);
+  s_rumble = 0;
   GB_set_serial_transfer_bit_start_callback(s_gb, connect_printer);
   s_print_ready = false;
 
@@ -323,6 +336,12 @@ EXPORT(gp_set_buttons) void gp_set_buttons(uint32_t buttons) {
 EXPORT(gp_set_accelerometer) void gp_set_accelerometer(double x, double y) {
   if (s_gb) GB_set_accelerometer_values(s_gb, x, y);
 }
+
+/*
+ * Rumble cartridges: how hard the motor is running, from 0 (off) to 1 (on
+ * for the whole of the last frame; games vary the strength by pulsing it).
+ */
+EXPORT(gp_rumble) double gp_rumble(void) { return s_rumble; }
 
 /*
  * Game Boy Camera: the host writes CAMERA_WIDTH x CAMERA_HEIGHT luminance

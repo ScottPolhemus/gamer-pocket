@@ -12,6 +12,8 @@ export type CartridgeSensor = 'accelerometer' | 'camera'
 export const CARTRIDGE_MBC7 = 0x22
 /** The Game Boy Camera (Pocket Camera). */
 export const CARTRIDGE_POCKET_CAMERA = 0xfc
+/** MBC5 + RUMBLE (+ RAM (+ BATTERY)): a motor in the cartridge. */
+const RUMBLE_TYPES = new Set([0x1c, 0x1d, 0x1e])
 
 export interface CartridgeInfo {
   title: string
@@ -19,6 +21,8 @@ export interface CartridgeInfo {
   cartridgeType: number
   hasBattery: boolean
   sensor: CartridgeSensor | null
+  /** The cartridge has a rumble motor (Pokémon Pinball, Perfect Dark, ...). */
+  rumble: boolean
 }
 
 const BATTERY_TYPES = new Set([
@@ -59,6 +63,7 @@ export function parseCartridgeHeader(rom: Uint8Array): CartridgeInfo {
         : cartridgeType === CARTRIDGE_POCKET_CAMERA
           ? 'camera'
           : null,
+    rumble: RUMBLE_TYPES.has(cartridgeType),
   }
 }
 

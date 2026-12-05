@@ -24,6 +24,11 @@ export interface EmulatorHostEvents {
   onCrash?: (message: string) => void
   /** The Game Boy Printer printed a strip. */
   onPrint?: (strip: PrintedStrip) => void
+  /**
+   * A rumble cartridge's motor changed strength (0 to 1). It drops to 0
+   * whenever the game stops running.
+   */
+  onRumble?: (strength: number) => void
 }
 
 /**
@@ -199,6 +204,9 @@ export class EmulatorHost {
         break
       case 'print':
         this.events.onPrint?.(event.strip)
+        break
+      case 'rumble':
+        this.events.onRumble?.(event.strength)
         break
     }
   }

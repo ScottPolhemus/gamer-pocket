@@ -14,6 +14,7 @@ import {
   CARTRIDGE_MBC3_TIMER_RAM_BATTERY,
   makeCameraTestRom,
   makePrinterTestRom,
+  makeRumbleTestRom,
   makeTestRom,
   PRINTER_TEST_MARGINS,
   makeTiltTestRom,
@@ -213,6 +214,35 @@ describe('real-time clock', () => {
       expect(clock(target.readSaveRam())).toEqual([seconds, minutes, (hours ?? 0) + 1, days])
     },
   )
+})
+
+describe.each(CORES)('rumble ($id)', ({ id, module }) => {
+  const rumbles = id !== 'binjgb'
+
+  it(rumbles ? 'reports the rumble motor' : 'has no rumble', async () => {
+    const core = await WasmCore.create(id, module, { sampleRate: SAMPLE_RATE })
+    expect(core.rumble()).toBe(0) // No game
+    core.loadRom(makeRumbleTestRom())
+    core.advance(FRAME_SECONDS * 3)
+    expect(core.rumble()).toBe(0)
+
+    core.setButtons(BUTTON_BITS.a)
+    core.advance(FRAME_SECONDS * 3)
+    expect(core.rumble()).toBeCloseTo(rumbles ? 1 : 0, 1)
+
+    core.setButtons(0)
+    core.advance(FRAME_SECONDS * 3)
+    expect(core.rumble()).toBe(0)
+  })
+
+  it('stops rumbling once the ROM is unloaded', async () => {
+    const core = await WasmCore.create(id, module, { sampleRate: SAMPLE_RATE })
+    core.loadRom(makeRumbleTestRom())
+    core.setButtons(BUTTON_BITS.a)
+    core.advance(FRAME_SECONDS * 3)
+    core.unload()
+    expect(core.rumble()).toBe(0)
+  })
 })
 
 describe('accessories (sameboy)', () => {
