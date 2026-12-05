@@ -4,3 +4,6 @@
 [submodule "native/mgba"]
 	path = native/mgba
 	url = https://github.com/mgba-emu/mgba.git
+[submodule "native/sameboy"]
+	path = native/sameboy
+	url = https://github.com/LIJI32/SameBoy.git

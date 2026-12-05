@@ -1,5 +1,6 @@
 import binjgbUrl from '../cores/binjgb.wasm?url'
 import mgbaUrl from '../cores/mgba.wasm?url'
+import sameboyUrl from '../cores/sameboy.wasm?url'
 import { WasmCore } from '../cores/WasmCore.ts'
 import type { CoreId, EmulatorCore } from '../types.ts'
 
@@ -9,6 +10,7 @@ import type { CoreId, EmulatorCore } from '../types.ts'
  * strings, so this costs no extra round trip.
  */
 const CORE_URLS: Record<CoreId, string> = {
+  sameboy: sameboyUrl,
   binjgb: binjgbUrl,
   mgba: mgbaUrl,
 }

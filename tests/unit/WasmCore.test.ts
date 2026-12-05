@@ -11,6 +11,7 @@ async function compile(id: CoreId): Promise<WebAssembly.Module> {
 }
 
 const CORES = [
+  { id: 'sameboy' as const, module: await compile('sameboy') },
   { id: 'binjgb' as const, module: await compile('binjgb') },
   { id: 'mgba' as const, module: await compile('mgba') },
 ]
@@ -132,11 +133,10 @@ describe.each(CORES)('WasmCore ($id)', ({ id, module }) => {
   })
 })
 
-describe('WasmCore (mgba) real-time clock', () => {
-  const mgba = CORES.find((c) => c.id === 'mgba')
-  if (!mgba) throw new Error('mGBA core missing')
+describe('real-time clock', () => {
   const RAM_SIZE = 8192
   const FOOTER_SIZE = 48
+  const WALL_CLOCK_CORES = CORES.filter(({ id }) => id === 'sameboy' || id === 'mgba')
 
   /** The RTC registers (seconds, minutes, hours, days) in a save's footer. */
   function clock(sram: Uint8Array): number[] {
@@ -144,32 +144,59 @@ describe('WasmCore (mgba) real-time clock', () => {
     return [0, 4, 8, 12].map((offset) => view.getUint32(offset, true))
   }
 
-  it('follows wall-clock time and persists in battery saves', async () => {
-    let now = Date.UTC(2026, 0, 1)
-    const core = await WasmCore.create('mgba', mgba.module, {
-      sampleRate: SAMPLE_RATE,
-      now: () => now,
-    })
+  async function createAt(id: CoreId, module: WebAssembly.Module, now: () => number) {
+    const core = await WasmCore.create(id, module, { sampleRate: SAMPLE_RATE, now })
     core.loadRom(makeTestRom(CARTRIDGE_MBC3_TIMER_RAM_BATTERY))
     core.advance(0.1)
+    return core
+  }
 
-    // Battery saves carry the VBA-M/mGBA RTC footer.
-    expect(core.saveRamSize).toBe(RAM_SIZE + FOOTER_SIZE)
-    const start = clock(core.readSaveRam())
+  it.each(WALL_CLOCK_CORES)(
+    'follows wall-clock time and persists in battery saves ($id)',
+    async ({ id, module }) => {
+      let now = Date.UTC(2026, 0, 1)
+      const core = await createAt(id, module, () => now)
 
-    // A day, an hour, a minute and a second pass while the game is closed.
-    const saved = core.readSaveRam()
-    now += ((24 + 1) * 3600 + 61) * 1000
-    core.loadRom(makeTestRom(CARTRIDGE_MBC3_TIMER_RAM_BATTERY))
-    core.writeSaveRam(saved)
-    core.advance(0.1)
+      // Battery saves carry the common (VBA-M style) 48-byte RTC footer.
+      expect(core.saveRamSize).toBe(RAM_SIZE + FOOTER_SIZE)
+      const start = clock(core.readSaveRam())
 
-    const end = clock(core.readSaveRam())
-    expect(end).toEqual([
-      ((start[0] ?? 0) + 1) % 60,
-      ((start[1] ?? 0) + 1) % 60,
-      ((start[2] ?? 0) + 1) % 24,
-      (start[3] ?? 0) + 1,
-    ])
-  })
+      // A day, an hour, a minute and a second pass while the game is closed.
+      const saved = core.readSaveRam()
+      now += ((24 + 1) * 3600 + 61) * 1000
+      core.loadRom(makeTestRom(CARTRIDGE_MBC3_TIMER_RAM_BATTERY))
+      core.writeSaveRam(saved)
+      core.advance(0.1)
+
+      const end = clock(core.readSaveRam())
+      expect(end).toEqual([
+        ((start[0] ?? 0) + 1) % 60,
+        ((start[1] ?? 0) + 1) % 60,
+        ((start[2] ?? 0) + 1) % 24,
+        (start[3] ?? 0) + 1,
+      ])
+    },
+  )
+
+  const PAIRS = WALL_CLOCK_CORES.flatMap((from) =>
+    WALL_CLOCK_CORES.filter((to) => to !== from).map((to) => ({ from, to })),
+  )
+
+  it.each(PAIRS)(
+    'keeps the clock when a save moves from $from.id to $to.id',
+    async ({ from, to }) => {
+      let now = Date.UTC(2026, 0, 1)
+      const source = await createAt(from.id, from.module, () => now)
+      now += (3 * 3600 + 120) * 1000 // The clock runs on the first core...
+      source.advance(0.1)
+      const saved = source.readSaveRam()
+
+      now += 3600 * 1000 // ...and while the game is closed.
+      const target = await createAt(to.id, to.module, () => now)
+      target.writeSaveRam(saved)
+      target.advance(0.1)
+      const [seconds, minutes, hours, days] = clock(saved)
+      expect(clock(target.readSaveRam())).toEqual([seconds, minutes, (hours ?? 0) + 1, days])
+    },
+  )
 })

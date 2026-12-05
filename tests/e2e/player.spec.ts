@@ -1,3 +1,4 @@
+import { CORES, type CoreId } from '../../src/emulator/types.ts'
 import { makeTestRom } from '../fixtures/testRom.ts'
 import {
   addTestRom,
@@ -91,9 +92,10 @@ test('restores the paused game after a reload', async ({ page }) => {
 
 test('saved games resume on the core that saved them', async ({ page, core }) => {
   // The cores render the test ROM's light gray slightly differently.
-  const LIGHT_GRAY = { binjgb: 170, mgba: 173 }
-  const otherCore = core === 'binjgb' ? 'mgba' : 'binjgb'
-  const otherLabel = otherCore === 'mgba' ? 'mGBA core' : 'binjgb core'
+  const LIGHT_GRAY: Record<CoreId, number> = { sameboy: 170, binjgb: 170, mgba: 173 }
+  const index = CORES.findIndex(({ id }) => id === core)
+  const other = CORES[(index + 1) % CORES.length] ?? CORES[0]
+  const otherCore = other.id
 
   await addTestRom(page)
   await startGame(page)
@@ -103,7 +105,7 @@ test('saved games resume on the core that saved them', async ({ page, core }) =>
   await tapScreen(page)
   await page.getByRole('button', { name: 'Change ROM' }).click()
   await page.getByRole('button', { name: 'Settings' }).click()
-  await page.getByRole('combobox', { name: 'Emulator' }).selectOption({ label: otherLabel })
+  await page.getByRole('combobox', { name: 'Core' }).selectOption({ label: `${other.label} core` })
   await page.getByRole('button', { name: 'Back' }).click()
   await page.getByRole('combobox', { name: 'Game' }).selectOption({ label: 'GPTEST' })
 

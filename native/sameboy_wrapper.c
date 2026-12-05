@@ -1,0 +1,334 @@
+/*
+ * The Gamer Pocket core API (gp_*, as in gamer_pocket.c) over SameBoy's Core,
+ * built by native/build.sh for wasm32 with plain clang.
+ *
+ * Event semantics mirror binjgb's emulator_run_until, so the JavaScript side
+ * (src/emulator/cores/WasmCore.ts) is shared by all cores.
+ *
+ * Boot ROM: SameBoy always runs one, and its own open-source boot ROMs are
+ * assembled with rgbds, which the build doesn't require. BOOT_DMG/BOOT_CGB
+ * below are minimal stand-ins written for this project: they set the
+ * registers and I/O state a real boot ROM leaves behind, then unmap
+ * themselves, with no logo animation. (Not emulated as a result: a boot ROM's
+ * exact DIV/PPU phase at hand-off, and the Game Boy Color boot ROM's palettes
+ * for original Game Boy games, which run on a DMG model here anyway.)
+ */
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+#include "Core/gb.h"
+
+#define EXPORT(name) __attribute__((export_name(#name)))
+
+enum {
+  BUTTON_RIGHT = 1 << 0,
+  BUTTON_LEFT = 1 << 1,
+  BUTTON_UP = 1 << 2,
+  BUTTON_DOWN = 1 << 3,
+  BUTTON_A = 1 << 4,
+  BUTTON_B = 1 << 5,
+  BUTTON_SELECT = 1 << 6,
+  BUTTON_START = 1 << 7,
+};
+
+/* Same event bits as binjgb's emulator_run_until. */
+enum {
+  EVENT_NEW_FRAME = 0x1,
+  EVENT_AUDIO_BUFFER_FULL = 0x2,
+};
+
+#define SCREEN_WIDTH 160
+#define SCREEN_HEIGHT 144
+#define CHANNELS 2
+
+/*
+ * ld sp,$fffe; sound on (NR52, NR51, NR50); BGP=$fc; LCDC=$91;
+ * AF=$01b0 BC=$0013 DE=$00d8 HL=$014d; jp $00fe.
+ */
+static const uint8_t BOOT_DMG[] = {
+    0x31, 0xFE, 0xFF,  // ld sp, $fffe
+    0x3E, 0x80, 0xE0, 0x26,  // ld a, $80 / ldh ($26), a
+    0x3E, 0xF3, 0xE0, 0x25,  // ld a, $f3 / ldh ($25), a
+    0x3E, 0x77, 0xE0, 0x24,  // ld a, $77 / ldh ($24), a
+    0x3E, 0xFC, 0xE0, 0x47,  // ld a, $fc / ldh ($47), a
+    0x3E, 0x91, 0xE0, 0x40,  // ld a, $91 / ldh ($40), a
+    0x21, 0xB0, 0x01, 0xE5, 0xF1,  // ld hl, $01b0 / push hl / pop af
+    0x01, 0x13, 0x00,  // ld bc, $0013
+    0x11, 0xD8, 0x00,  // ld de, $00d8
+    0x21, 0x4D, 0x01,  // ld hl, $014d
+    0xC3, 0xFE, 0x00,  // jp $00fe
+};
+
+/*
+ * ld sp,$fffe; sound on; KEY0 = the header's CGB flag (selects CGB mode);
+ * LCDC=$91; AF=$1180 BC=$0000 DE=$ff56 HL=$000d; jp $00fe.
+ */
+static const uint8_t BOOT_CGB[] = {
+    0x31, 0xFE, 0xFF,  // ld sp, $fffe
+    0x3E, 0x80, 0xE0, 0x26,  // ld a, $80 / ldh ($26), a
+    0x3E, 0xF3, 0xE0, 0x25,  // ld a, $f3 / ldh ($25), a
+    0x3E, 0x77, 0xE0, 0x24,  // ld a, $77 / ldh ($24), a
+    0xFA, 0x43, 0x01, 0xE0, 0x4C,  // ld a, ($0143) / ldh ($4c), a
+    0x3E, 0x91, 0xE0, 0x40,  // ld a, $91 / ldh ($40), a
+    0x21, 0x80, 0x11, 0xE5, 0xF1,  // ld hl, $1180 / push hl / pop af
+    0x01, 0x00, 0x00,  // ld bc, $0000
+    0x11, 0x56, 0xFF,  // ld de, $ff56
+    0x21, 0x0D, 0x00,  // ld hl, $000d
+    0xC3, 0xFE, 0x00,  // jp $00fe
+};
+
+static GB_gameboy_t* s_gb;
+static uint32_t* s_frame_buffer;
+static int16_t* s_audio;
+static float* s_audio_out;
+static uint32_t s_audio_frames; /* Capacity, in stereo frames. */
+static uint32_t s_audio_count;  /* Buffered stereo frames. */
+static bool s_new_frame;
+static uint64_t s_ticks8; /* 8 MHz ticks since power-on. */
+static uint8_t* s_ram_shadow;
+static size_t s_ram_shadow_size;
+static double s_time;
+
+/* ---- libc hooks ------------------------------------------------------- */
+
+/* SameBoy's RTC reads the wall clock through time(); the host sets it. */
+time_t time(time_t* out) {
+  time_t now = (time_t)s_time;
+  if (out) *out = now;
+  return now;
+}
+
+/* ---- Callbacks -------------------------------------------------------- */
+
+/* RGBA8888 in memory order, opaque. */
+static uint32_t rgb_encode(GB_gameboy_t* gb, uint8_t r, uint8_t g, uint8_t b) {
+  (void)gb;
+  return 0xFF000000u | ((uint32_t)b << 16) | ((uint32_t)g << 8) | r;
+}
+
+static void on_vblank(GB_gameboy_t* gb, GB_vblank_type_t type) {
+  (void)gb, (void)type;
+  s_new_frame = true;
+}
+
+static void on_sample(GB_gameboy_t* gb, GB_sample_t* sample) {
+  (void)gb;
+  if (s_audio_count >= s_audio_frames) return; /* The host fell behind. */
+  s_audio[s_audio_count * 2] = sample->left;
+  s_audio[s_audio_count * 2 + 1] = sample->right;
+  s_audio_count++;
+}
+
+static void load_boot_rom(GB_gameboy_t* gb, GB_boot_rom_t type) {
+  static uint8_t image[0x900];
+  bool cgb = type >= GB_BOOT_ROM_CGB_0;
+  memset(image, 0, sizeof(image));
+  if (cgb) {
+    memcpy(image, BOOT_CGB, sizeof(BOOT_CGB));
+  } else {
+    memcpy(image, BOOT_DMG, sizeof(BOOT_DMG));
+  }
+  /* ldh ($50), a at $00fe unmaps the boot ROM; execution falls into $0100. */
+  image[0xFE] = 0xE0;
+  image[0xFF] = 0x50;
+  GB_load_boot_rom_from_buffer(gb, image, cgb ? 0x900 : 0x100);
+}
+
+/* ---- Lifecycle -------------------------------------------------------- */
+
+EXPORT(gp_malloc) void* gp_malloc(size_t size) { return malloc(size); }
+EXPORT(gp_free) void gp_free(void* ptr) { free(ptr); }
+EXPORT(gp_set_time) void gp_set_time(double unix_seconds) { s_time = unix_seconds; }
+
+EXPORT(gp_delete) void gp_delete(void) {
+  if (!s_gb) return;
+  GB_free(s_gb);
+  GB_dealloc(s_gb);
+  s_gb = NULL;
+}
+
+static uint8_t* cart_ram(size_t* size) {
+  uint16_t bank;
+  return GB_get_direct_access(s_gb, GB_DIRECT_ACCESS_CART_RAM, size, &bank);
+}
+
+/*
+ * SameBoy builds its band-limited synthesis table in a constructor. Without
+ * an _initialize export, wasm-ld runs constructors at the start of every
+ * exported function unless the module calls them itself: do so, once.
+ */
+void __wasm_call_ctors(void);
+
+/*
+ * Creates the emulator. Takes ownership of |rom| (allocated with gp_malloc).
+ * Game Boy Color games run on a CGB-E, others on a DMG-B, like the other
+ * cores. Returns 0 on success.
+ */
+EXPORT(gp_new)
+int gp_new(void* rom, size_t rom_size, uint32_t audio_frequency, uint32_t audio_frames) {
+  static bool constructed;
+  if (!constructed) {
+    __wasm_call_ctors();
+    constructed = true;
+  }
+  gp_delete();
+
+  bool cgb = rom_size > 0x143 && (((uint8_t*)rom)[0x143] & 0x80);
+  s_gb = GB_alloc();
+  if (!s_gb) {
+    free(rom);
+    return 1;
+  }
+  GB_init(s_gb, cgb ? GB_MODEL_CGB_E : GB_MODEL_DMG_B);
+  GB_set_boot_rom_load_callback(s_gb, load_boot_rom);
+  load_boot_rom(s_gb, cgb ? GB_BOOT_ROM_CGB_E : GB_BOOT_ROM_DMG);
+  GB_load_rom_from_buffer(s_gb, rom, rom_size); /* Copies. */
+  free(rom);
+
+  if (!s_frame_buffer) s_frame_buffer = malloc(SCREEN_WIDTH * SCREEN_HEIGHT * sizeof(uint32_t));
+  GB_set_border_mode(s_gb, GB_BORDER_NEVER);
+  /* SameBoy's own default: a GBC screen's colours on a modern display. */
+  GB_set_color_correction_mode(s_gb, GB_COLOR_CORRECTION_MODERN_BALANCED);
+  GB_set_rgb_encode_callback(s_gb, rgb_encode);
+  GB_set_pixels_output(s_gb, s_frame_buffer);
+  GB_set_vblank_callback(s_gb, on_vblank);
+  GB_set_rtc_mode(s_gb, GB_RTC_MODE_SYNC_TO_HOST);
+  /* SameBoy emulates switch bounce by default; the touch controls are
+   * already clean, and the other cores don't. */
+  GB_set_emulate_joypad_bouncing(s_gb, false);
+
+  free(s_audio);
+  free(s_audio_out);
+  s_audio_frames = audio_frames;
+  s_audio_count = 0;
+  s_audio = malloc(sizeof(int16_t) * CHANNELS * audio_frames);
+  s_audio_out = malloc(sizeof(float) * CHANNELS * audio_frames);
+  /* SameBoy synthesises band-limited audio at the output rate directly. */
+  GB_set_sample_rate(s_gb, audio_frequency);
+  GB_set_highpass_filter_mode(s_gb, GB_HIGHPASS_ACCURATE);
+  GB_apu_set_sample_callback(s_gb, on_sample);
+
+  GB_reset(s_gb);
+  s_ticks8 = 0;
+
+  size_t ram_size;
+  uint8_t* ram = cart_ram(&ram_size);
+  free(s_ram_shadow);
+  s_ram_shadow = ram_size ? malloc(ram_size) : NULL;
+  s_ram_shadow_size = s_ram_shadow ? ram_size : 0;
+  if (s_ram_shadow) memcpy(s_ram_shadow, ram, ram_size);
+  return s_audio && s_audio_out && s_frame_buffer ? 0 : 1;
+}
+
+/* ---- Running ---------------------------------------------------------- */
+
+/* SameBoy counts 8 MHz ticks; report 4 MiHz ticks, like binjgb. */
+EXPORT(gp_get_ticks) double gp_get_ticks(void) { return (double)(s_ticks8 >> 1); }
+
+/*
+ * Runs until |ticks| (4 MiHz units), the end of a video frame, or until the
+ * audio buffer is half full, whichever is first (like binjgb's
+ * emulator_run_until). Returns event bits.
+ */
+EXPORT(gp_run_until) uint32_t gp_run_until(double ticks) {
+  uint64_t target = (uint64_t)ticks << 1;
+  uint32_t events = 0;
+  s_new_frame = false;
+  while (s_ticks8 < target) {
+    s_ticks8 += GB_run(s_gb);
+    if (s_new_frame) {
+      events |= EVENT_NEW_FRAME;
+      break;
+    }
+    if (s_audio_count >= s_audio_frames / 2) {
+      events |= EVENT_AUDIO_BUFFER_FULL;
+      break;
+    }
+  }
+  return events;
+}
+
+EXPORT(gp_set_buttons) void gp_set_buttons(uint32_t buttons) {
+  GB_set_key_state(s_gb, GB_KEY_RIGHT, buttons & BUTTON_RIGHT);
+  GB_set_key_state(s_gb, GB_KEY_LEFT, buttons & BUTTON_LEFT);
+  GB_set_key_state(s_gb, GB_KEY_UP, buttons & BUTTON_UP);
+  GB_set_key_state(s_gb, GB_KEY_DOWN, buttons & BUTTON_DOWN);
+  GB_set_key_state(s_gb, GB_KEY_A, buttons & BUTTON_A);
+  GB_set_key_state(s_gb, GB_KEY_B, buttons & BUTTON_B);
+  GB_set_key_state(s_gb, GB_KEY_SELECT, buttons & BUTTON_SELECT);
+  GB_set_key_state(s_gb, GB_KEY_START, buttons & BUTTON_START);
+}
+
+/* RGBA8888, SCREEN_WIDTH x SCREEN_HEIGHT. */
+EXPORT(gp_frame_buffer) void* gp_frame_buffer(void) { return s_frame_buffer; }
+
+/* Interleaved stereo float32 output buffer filled by gp_audio_take. */
+EXPORT(gp_audio_out) float* gp_audio_out(void) { return s_audio_out; }
+
+/*
+ * SameBoy leaves headroom for four channels at full volume, which makes it
+ * about half as loud as binjgb. 1.5x puts it between binjgb and mGBA, and
+ * four full-volume channels still fit within ±1 (clamped just in case).
+ */
+#define OUTPUT_GAIN (1.5f / 32768.0f)
+
+/* Moves the audio generated since the last call to gp_audio_out() as
+ * float32 (full scale = ±1). Returns the number of frames. */
+EXPORT(gp_audio_take) uint32_t gp_audio_take(void) {
+  uint32_t frames = s_audio_count;
+  for (uint32_t i = 0; i < frames * CHANNELS; ++i) {
+    float sample = (float)s_audio[i] * OUTPUT_GAIN;
+    s_audio_out[i] = sample > 1.0f ? 1.0f : sample < -1.0f ? -1.0f : sample;
+  }
+  s_audio_count = 0;
+  return frames;
+}
+
+/* ---- Battery saves ---------------------------------------------------- */
+
+/* SameBoy keeps no dirty flag for cartridge RAM: compare with a copy. */
+EXPORT(gp_ext_ram_was_updated) uint32_t gp_ext_ram_was_updated(void) {
+  size_t size;
+  uint8_t* ram = cart_ram(&size);
+  if (!s_ram_shadow || size != s_ram_shadow_size || !memcmp(ram, s_ram_shadow, size)) return 0;
+  memcpy(s_ram_shadow, ram, size);
+  return 1;
+}
+
+/* Battery RAM plus, for MBC3 and other clock carts, the common 48-byte
+ * (VBA-M style) RTC footer. */
+EXPORT(gp_ext_ram_size) size_t gp_ext_ram_size(void) {
+  int size = GB_save_battery_size(s_gb);
+  return size > 0 ? (size_t)size : 0;
+}
+
+EXPORT(gp_ext_ram_write) int gp_ext_ram_write(void* dst, size_t size) {
+  return GB_save_battery_to_buffer(s_gb, dst, size) ? 1 : 0; /* 0 or an errno. */
+}
+
+/* Accepts short saves and saves with or without an RTC footer. */
+EXPORT(gp_ext_ram_read) int gp_ext_ram_read(void* src, size_t size) {
+  GB_load_battery_from_buffer(s_gb, src, size);
+  return 0;
+}
+
+/* ---- Save states ------------------------------------------------------ */
+/* SameBoy's states (BESS-compatible) already include cartridge RAM. */
+
+EXPORT(gp_state_size) size_t gp_state_size(void) { return GB_get_save_state_size(s_gb); }
+
+EXPORT(gp_state_write) int gp_state_write(void* dst, size_t size) {
+  if (size != GB_get_save_state_size(s_gb)) return 1;
+  GB_save_state_to_buffer(s_gb, dst);
+  return 0;
+}
+
+EXPORT(gp_state_read) int gp_state_read(void* src, size_t size) {
+  if (GB_load_state_from_buffer(s_gb, src, size)) return 1;
+  /* A loaded state leaves the DMG colours unset (black): rebuild them. */
+  GB_set_rgb_encode_callback(s_gb, rgb_encode);
+  return 0;
+}

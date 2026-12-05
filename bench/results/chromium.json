@@ -26,243 +26,361 @@
   "speed": [
     {
       "rom": "porklike",
+      "core": "sameboy",
+      "frames": 1800,
+      "meanMs": 1.2253888888889923,
+      "medianMs": 1.1999999997206032,
+      "p99Ms": 2,
+      "maxMs": 5,
+      "speed": 13.663177829209811,
+      "budgetPercent": 7.352333333333953,
+      "compileMs": 0.599999999627471,
+      "instantiateMs": 10,
+      "firstFrameMs": 5.5
+    },
+    {
+      "rom": "porklike",
       "core": "binjgb",
       "frames": 1800,
-      "meanMs": 0.29238888888891473,
-      "medianMs": 0.30000000004656613,
-      "p99Ms": 0.8000000000465661,
-      "maxMs": 2.699999999953434,
-      "speed": 57.26177339518898,
-      "budgetPercent": 1.7543333333334883,
-      "compileMs": 0.5999999998603016,
+      "meanMs": 0.32200000000005174,
+      "medianMs": 0.2999999998137355,
+      "p99Ms": 1.099999999627471,
+      "maxMs": 2.099999999627471,
+      "speed": 51.995982294488925,
+      "budgetPercent": 1.9320000000003101,
+      "compileMs": 0.5,
       "instantiateMs": 1.1000000000931323,
-      "firstFrameMs": 3.0999999998603016
+      "firstFrameMs": 2.099999999627471
     },
     {
       "rom": "porklike",
       "core": "mgba",
       "frames": 1800,
-      "meanMs": 0.6077777777777778,
+      "meanMs": 0.6116666666666667,
       "medianMs": 0.6000000000931323,
-      "p99Ms": 1.5,
-      "maxMs": 2.300000000046566,
-      "speed": 27.547414385640426,
-      "budgetPercent": 3.646666666666666,
-      "compileMs": 0.8000000000465661,
-      "instantiateMs": 5.300000000046566,
-      "firstFrameMs": 3
-    },
-    {
-      "rom": "cpu_instrs",
-      "core": "binjgb",
-      "frames": 1800,
-      "meanMs": 0.44077777777772603,
-      "medianMs": 0.5,
-      "p99Ms": 1.6999999999534339,
+      "p99Ms": 1.3999999999068677,
       "maxMs": 2.1000000000931323,
-      "speed": 37.984460975414876,
-      "budgetPercent": 2.644666666666356,
-      "compileMs": 0.5999999998603016,
-      "instantiateMs": 1.1999999999534339,
-      "firstFrameMs": 2.9000000001396984
+      "speed": 27.372271878193118,
+      "budgetPercent": 3.6699999999999995,
+      "compileMs": 0.8999999999068677,
+      "instantiateMs": 5.2000000001862645,
+      "firstFrameMs": 2.8999999999068677
+    },
+    {
+      "rom": "cpu_instrs",
+      "core": "sameboy",
+      "frames": 1800,
+      "meanMs": 1.3595000000000517,
+      "medianMs": 1.5,
+      "p99Ms": 1.8000000002793968,
+      "maxMs": 4.800000000279397,
+      "speed": 12.315341153973879,
+      "budgetPercent": 8.15700000000031,
+      "compileMs": 0.8000000002793968,
+      "instantiateMs": 10.199999999720603,
+      "firstFrameMs": 5.399999999906868
+    },
+    {
+      "rom": "cpu_instrs",
+      "core": "binjgb",
+      "frames": 1800,
+      "meanMs": 0.4576666666665632,
+      "medianMs": 0.5,
+      "p99Ms": 1.5,
+      "maxMs": 2.6999999997206032,
+      "speed": 36.58275229169391,
+      "budgetPercent": 2.7459999999993787,
+      "compileMs": 0.7000000001862645,
+      "instantiateMs": 1.1999999997206032,
+      "firstFrameMs": 2.3999999999068677
     },
     {
       "rom": "cpu_instrs",
       "core": "mgba",
       "frames": 1800,
-      "meanMs": 0.9333888888888113,
+      "meanMs": 0.9832777777777261,
       "medianMs": 1,
-      "p99Ms": 1.3000000000465661,
-      "maxMs": 5.199999999953434,
-      "speed": 17.93754618052088,
-      "budgetPercent": 5.600333333332867,
-      "compileMs": 1.1000000000931323,
-      "instantiateMs": 5.800000000046566,
-      "firstFrameMs": 3.300000000046566
+      "p99Ms": 1.3999999999068677,
+      "maxMs": 5.399999999906868,
+      "speed": 17.027442984288495,
+      "budgetPercent": 5.899666666666356,
+      "compileMs": 0.7000000001862645,
+      "instantiateMs": 5.5,
+      "firstFrameMs": 2.8999999999068677
+    },
+    {
+      "rom": "dmg-acid2",
+      "core": "sameboy",
+      "frames": 1800,
+      "meanMs": 1.0777222222221705,
+      "medianMs": 1.099999999627471,
+      "p99Ms": 1.599999999627471,
+      "maxMs": 4,
+      "speed": 15.535270548941735,
+      "budgetPercent": 6.466333333333023,
+      "compileMs": 0.7000000001862645,
+      "instantiateMs": 10.100000000093132,
+      "firstFrameMs": 5.199999999720603
     },
     {
       "rom": "dmg-acid2",
       "core": "binjgb",
       "frames": 1800,
-      "meanMs": 0.26916666666666667,
+      "meanMs": 0.28155555555571077,
       "medianMs": 0.2999999998137355,
       "p99Ms": 1,
-      "maxMs": 2.699999999953434,
-      "speed": 62.202004825367645,
-      "budgetPercent": 1.6149999999999998,
-      "compileMs": 0.8000000000465661,
-      "instantiateMs": 1.1999999999534339,
-      "firstFrameMs": 2.6000000000931323
+      "maxMs": 2.3999999999068677,
+      "speed": 59.465018425165766,
+      "budgetPercent": 1.6893333333342646,
+      "compileMs": 0.599999999627471,
+      "instantiateMs": 1.6000000000931323,
+      "firstFrameMs": 3.8999999999068677
     },
     {
       "rom": "dmg-acid2",
       "core": "mgba",
       "frames": 1800,
-      "meanMs": 0.5176111111112146,
+      "meanMs": 0.5593333333332299,
       "medianMs": 0.5,
-      "p99Ms": 1.1999999999534339,
-      "maxMs": 2,
-      "speed": 32.346110698598906,
-      "budgetPercent": 3.1056666666672874,
-      "compileMs": 0.7999999998137355,
-      "instantiateMs": 5,
-      "firstFrameMs": 2.6000000000931323
+      "p99Ms": 1.3000000002793968,
+      "maxMs": 2.2999999998137355,
+      "speed": 29.933324729734007,
+      "budgetPercent": 3.355999999999379,
+      "compileMs": 0.6000000000931323,
+      "instantiateMs": 5.099999999627471,
+      "firstFrameMs": 2.7000000001862645
+    },
+    {
+      "rom": "cgb-acid2",
+      "core": "sameboy",
+      "frames": 1800,
+      "meanMs": 0.7739444444444962,
+      "medianMs": 0.7999999998137355,
+      "p99Ms": 1.7999999998137355,
+      "maxMs": 2.8000000002793968,
+      "speed": 21.63295623996024,
+      "budgetPercent": 4.643666666666977,
+      "compileMs": 0.6000000000931323,
+      "instantiateMs": 10.399999999906868,
+      "firstFrameMs": 5.5
     },
     {
       "rom": "cgb-acid2",
       "core": "binjgb",
       "frames": 1800,
-      "meanMs": 0.2685555555555038,
+      "meanMs": 0.28761111111121457,
       "medianMs": 0.2999999998137355,
-      "p99Ms": 0.9000000001396984,
-      "maxMs": 1.8000000000465661,
-      "speed": 62.34354848551186,
-      "budgetPercent": 1.6113333333330229,
-      "compileMs": 0.5,
-      "instantiateMs": 1.1000000000931323,
-      "firstFrameMs": 2.5
+      "p99Ms": 0.8999999999068677,
+      "maxMs": 3.1999999997206032,
+      "speed": 58.21300239111413,
+      "budgetPercent": 1.7256666666672873,
+      "compileMs": 0.6999999997206032,
+      "instantiateMs": 1.3000000002793968,
+      "firstFrameMs": 2.599999999627471
     },
     {
       "rom": "cgb-acid2",
       "core": "mgba",
       "frames": 1800,
-      "meanMs": 0.5121666666666149,
+      "meanMs": 0.5495000000000517,
       "medianMs": 0.5,
-      "p99Ms": 1.1999999999534339,
-      "maxMs": 2,
-      "speed": 32.68995697786492,
-      "budgetPercent": 3.072999999999689,
-      "compileMs": 0.8000000000465661,
-      "instantiateMs": 4.699999999953434,
-      "firstFrameMs": 2.5
+      "p99Ms": 1.2000000001862645,
+      "maxMs": 2.7000000001862645,
+      "speed": 30.468983255371334,
+      "budgetPercent": 3.29700000000031,
+      "compileMs": 0.8999999999068677,
+      "instantiateMs": 5.399999999906868,
+      "firstFrameMs": 2.8999999999068677
     },
     {
       "rom": "test-rom",
-      "core": "binjgb",
+      "core": "sameboy",
       "frames": 1800,
-      "meanMs": 0.29183333333322986,
-      "medianMs": 0.30000000004656613,
-      "p99Ms": 1,
-      "maxMs": 1.6000000000931323,
-      "speed": 57.37078114963128,
-      "budgetPercent": 1.750999999999379,
-      "compileMs": 0.5,
-      "instantiateMs": 1.0999999998603016,
-      "firstFrameMs": 2.6000000000931323
-    },
-    {
-      "rom": "test-rom",
-      "core": "mgba",
-      "frames": 1800,
-      "meanMs": 0.7108888888889406,
-      "medianMs": 0.6999999999534339,
-      "p99Ms": 1.6999999999534339,
-      "maxMs": 2.5,
-      "speed": 23.55179066730887,
-      "budgetPercent": 4.265333333333643,
+      "meanMs": 1.220444444444341,
+      "medianMs": 1.1999999997206032,
+      "p99Ms": 2,
+      "maxMs": 5,
+      "speed": 13.718532109383275,
+      "budgetPercent": 7.322666666666046,
       "compileMs": 1,
-      "instantiateMs": 4.900000000139698,
-      "firstFrameMs": 2.5999999998603016
+      "instantiateMs": 10.799999999813735,
+      "firstFrameMs": 7.2999999998137355
+    },
+    {
+      "rom": "test-rom",
+      "core": "binjgb",
+      "frames": 1800,
+      "meanMs": 0.3136666666664597,
+      "medianMs": 0.2999999998137355,
+      "p99Ms": 1,
+      "maxMs": 3.6999999997206032,
+      "speed": 53.37738458715995,
+      "budgetPercent": 1.881999999998758,
+      "compileMs": 0.6999999997206032,
+      "instantiateMs": 1.1000000000931323,
+      "firstFrameMs": 2.2000000001862645
+    },
+    {
+      "rom": "test-rom",
+      "core": "mgba",
+      "frames": 1800,
+      "meanMs": 0.7364444444444962,
+      "medianMs": 0.7000000001862645,
+      "p99Ms": 1.1000000000931323,
+      "maxMs": 3.6000000000931323,
+      "speed": 22.734513682776484,
+      "budgetPercent": 4.418666666666977,
+      "compileMs": 1,
+      "instantiateMs": 4.899999999906868,
+      "firstFrameMs": 2.900000000372529
     }
   ],
   "load": [
     {
       "profile": "slow-4g",
+      "core": "sameboy",
+      "transferBytes": 48933,
+      "downloadCompileMs": 398.3000000002794,
+      "startMs": 44.10000000009313,
+      "firstFrameMs": 21.5,
+      "totalMs": 462.40000000037253
+    },
+    {
+      "profile": "slow-4g",
       "core": "binjgb",
       "transferBytes": 21649,
-      "downloadCompileMs": 262.39999999990687,
-      "startMs": 7.399999999906868,
-      "firstFrameMs": 11.899999999906868,
-      "totalMs": 282.60000000009313
+      "downloadCompileMs": 262.79999999981374,
+      "startMs": 7.100000000093132,
+      "firstFrameMs": 10.5,
+      "totalMs": 281.5
     },
     {
       "profile": "slow-4g",
       "core": "mgba",
-      "transferBytes": 45143,
-      "downloadCompileMs": 382.9000000001397,
-      "startMs": 23.700000000186265,
-      "firstFrameMs": 10.600000000093132,
-      "totalMs": 418.0999999998603
+      "transferBytes": 45356,
+      "downloadCompileMs": 390.79999999981374,
+      "startMs": 26.40000000037253,
+      "firstFrameMs": 14,
+      "totalMs": 431.39999999990687
+    },
+    {
+      "profile": "fast-4g",
+      "core": "sameboy",
+      "transferBytes": 48933,
+      "downloadCompileMs": 114.39999999990687,
+      "startMs": 47.3000000002794,
+      "firstFrameMs": 24.199999999720603,
+      "totalMs": 190
     },
     {
       "profile": "fast-4g",
       "core": "binjgb",
       "transferBytes": 21649,
-      "downloadCompileMs": 85.19999999995343,
-      "startMs": 6.5,
-      "firstFrameMs": 10.300000000046566,
-      "totalMs": 102
+      "downloadCompileMs": 88.09999999962747,
+      "startMs": 8,
+      "firstFrameMs": 12.299999999813735,
+      "totalMs": 109.70000000018626
     },
     {
       "profile": "fast-4g",
       "core": "mgba",
-      "transferBytes": 45143,
-      "downloadCompileMs": 107.80000000004657,
-      "startMs": 23.4000000001397,
-      "firstFrameMs": 10.100000000093132,
-      "totalMs": 141.19999999995343
+      "transferBytes": 45356,
+      "downloadCompileMs": 109,
+      "startMs": 26.799999999813735,
+      "firstFrameMs": 11.899999999906868,
+      "totalMs": 147.59999999962747
+    },
+    {
+      "profile": "broadband",
+      "core": "sameboy",
+      "transferBytes": 48933,
+      "downloadCompileMs": 32.3000000002794,
+      "startMs": 10.400000000372529,
+      "firstFrameMs": 5.400000000372529,
+      "totalMs": 48.89999999990687
     },
     {
       "profile": "broadband",
       "core": "binjgb",
       "transferBytes": 21649,
-      "downloadCompileMs": 27.299999999813735,
+      "downloadCompileMs": 26.899999999906868,
       "startMs": 1.3999999999068677,
-      "firstFrameMs": 2.199999999953434,
-      "totalMs": 30.800000000046566
+      "firstFrameMs": 2.3000000002793968,
+      "totalMs": 30.700000000186265
     },
     {
       "profile": "broadband",
       "core": "mgba",
-      "transferBytes": 45143,
-      "downloadCompileMs": 31.9000000001397,
-      "startMs": 5.400000000139698,
-      "firstFrameMs": 2.699999999953434,
-      "totalMs": 40.10000000009313
+      "transferBytes": 45356,
+      "downloadCompileMs": 32.8000000002794,
+      "startMs": 5.7999999998137355,
+      "firstFrameMs": 3.2000000001862645,
+      "totalMs": 41.700000000186265
     }
   ],
   "app": [
     {
       "profile": "slow-4g",
+      "core": "sameboy",
+      "pageBytes": 75510,
+      "uiReadyMs": 980.6999999997206,
+      "startToRunningMs": 326.5
+    },
+    {
+      "profile": "slow-4g",
       "core": "binjgb",
-      "pageBytes": 75506,
-      "uiReadyMs": 967.3999999999069,
-      "startToRunningMs": 189.80000000004657
+      "pageBytes": 75510,
+      "uiReadyMs": 1003.2999999998137,
+      "startToRunningMs": 165.60000000009313
     },
     {
       "profile": "slow-4g",
       "core": "mgba",
-      "pageBytes": 75506,
-      "uiReadyMs": 979,
-      "startToRunningMs": 296.29999999981374
+      "pageBytes": 75510,
+      "uiReadyMs": 999.7999999998137,
+      "startToRunningMs": 304.39999999990687
+    },
+    {
+      "profile": "fast-4g",
+      "core": "sameboy",
+      "pageBytes": 75510,
+      "uiReadyMs": 443.89999999990687,
+      "startToRunningMs": 83.8000000002794
     },
     {
       "profile": "fast-4g",
       "core": "binjgb",
-      "pageBytes": 75506,
-      "uiReadyMs": 373.80000000004657,
-      "startToRunningMs": 51.10000000009313
+      "pageBytes": 75510,
+      "uiReadyMs": 400.1999999997206,
+      "startToRunningMs": 72.39999999990687
     },
     {
       "profile": "fast-4g",
       "core": "mgba",
-      "pageBytes": 75506,
-      "uiReadyMs": 384.60000000009313,
-      "startToRunningMs": 55.800000000046566
+      "pageBytes": 75510,
+      "uiReadyMs": 421.29999999981374,
+      "startToRunningMs": 55.5
+    },
+    {
+      "profile": "broadband",
+      "core": "sameboy",
+      "pageBytes": 75510,
+      "uiReadyMs": 163,
+      "startToRunningMs": 49.10000000009313
     },
     {
       "profile": "broadband",
       "core": "binjgb",
-      "pageBytes": 75506,
-      "uiReadyMs": 161.0999999998603,
-      "startToRunningMs": 35.699999999953434
+      "pageBytes": 75510,
+      "uiReadyMs": 166,
+      "startToRunningMs": 38.89999999990687
     },
     {
       "profile": "broadband",
       "core": "mgba",
-      "pageBytes": 75506,
-      "uiReadyMs": 163.30000000004657,
-      "startToRunningMs": 42.4000000001397
+      "pageBytes": 75510,
+      "uiReadyMs": 173.10000000009313,
+      "startToRunningMs": 41
     }
   ]
 }

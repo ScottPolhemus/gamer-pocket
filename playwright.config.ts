@@ -21,8 +21,9 @@ export default defineConfig<CoreOptions>({
   projects: [
     { name: 'desktop', use: { ...devices['Desktop Chrome'] } },
     { name: 'mobile', use: { ...devices['Pixel 7'] } },
+    // The other cores on desktop (touch handling doesn't depend on the core).
+    { name: 'desktop-binjgb', use: { ...devices['Desktop Chrome'], core: 'binjgb' } },
     { name: 'desktop-mgba', use: { ...devices['Desktop Chrome'], core: 'mgba' } },
-    { name: 'mobile-mgba', use: { ...devices['Pixel 7'], core: 'mgba' } },
   ],
   webServer: {
     command: `npm run build && npm run preview -- --port ${PORT} --strictPort`,

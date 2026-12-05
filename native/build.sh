@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Builds the emulator cores to src/emulator/cores/{binjgb,mgba}.wasm using
+# Builds the emulator cores to src/emulator/cores/{sameboy,binjgb,mgba}.wasm using
 # plain clang + wasm-ld (no Emscripten or WASI SDK required).
 #
-#   git submodule update --init native/binjgb native/mgba
-#   npm run build:wasm            # both cores
+#   git submodule update --init native/sameboy native/binjgb native/mgba
+#   npm run build:wasm            # all cores
 #   npm run build:wasm -- mgba    # one core
 set -euo pipefail
 
@@ -13,7 +13,8 @@ OUT_DIR="$ROOT/src/emulator/cores"
 CLANG="${CLANG:-clang}"
 
 # Each core adds its optimization level: -O3 is 9-19% faster for binjgb, while
-# mGBA is within 4% at -Os and 35% smaller (see bench/README.md).
+# mGBA and SameBoy are within 4% at -Os and about 20-35% smaller (see
+# bench/README.md).
 COMMON_FLAGS=(
   --target=wasm32 -std=gnu11 -flto -DNDEBUG
   -nostdlib -nostdlibinc -ffreestanding
@@ -79,13 +80,41 @@ build_mgba() {
   report "$out"
 }
 
+# SameBoy's Core without the debugger, cheats or rewind. Its boot ROMs (built
+# with rgbds) are replaced by stand-ins in native/sameboy_wrapper.c.
+SAMEBOY_SOURCES=(
+  apu camera display gb joypad mbc memory printer random rumble save_state sgb
+  sm83_cpu timing workboy
+)
+
+build_sameboy() {
+  local src="$NATIVE/sameboy"
+  local out="$OUT_DIR/sameboy.wasm"
+  require "$src/Core/gb.c" sameboy
+  local version
+  version="$(sed -n 's/^VERSION := //p' "$src/version.mk")"
+  local files=()
+  for name in "${SAMEBOY_SOURCES[@]}"; do files+=("$src/Core/$name.c"); done
+  "$CLANG" "${COMMON_FLAGS[@]}" -Os -I "$src" \
+    -DGB_INTERNAL -DGB_DISABLE_DEBUGGER -DGB_DISABLE_CHEATS -DGB_DISABLE_CHEAT_SEARCH \
+    -DGB_DISABLE_REWIND -DGB_DISABLE_TIMEKEEPING -D_GNU_SOURCE \
+    -DGB_VERSION="\"$version\"" -DGB_COPYRIGHT_YEAR='"2026"' \
+    -Wno-everything \
+    -o "$out" \
+    "$NATIVE/libc/libc.c" \
+    "$NATIVE/sameboy_wrapper.c" \
+    "${files[@]}"
+  report "$out"
+}
+
 mkdir -p "$OUT_DIR"
 targets=("$@")
-[[ ${#targets[@]} -eq 0 ]] && targets=(binjgb mgba)
+[[ ${#targets[@]} -eq 0 ]] && targets=(sameboy binjgb mgba)
 for target in "${targets[@]}"; do
   case "$target" in
     binjgb) build_binjgb ;;
     mgba) build_mgba ;;
+    sameboy) build_sameboy ;;
     *) echo "Unknown core: $target" >&2; exit 1 ;;
   esac
 done

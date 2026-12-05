@@ -1,6 +1,6 @@
 import { test as base, expect, type Page } from '@playwright/test'
 
-import type { CoreId } from '../../src/emulator/types.ts'
+import { DEFAULT_CORE, type CoreId } from '../../src/emulator/types.ts'
 import { makeTestRom } from '../fixtures/testRom.ts'
 
 export interface CoreOptions {
@@ -9,7 +9,7 @@ export interface CoreOptions {
 }
 
 export const test = base.extend<CoreOptions>({
-  core: ['binjgb', { option: true }],
+  core: [DEFAULT_CORE, { option: true }],
 })
 export { expect }
 

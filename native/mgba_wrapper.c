@@ -20,6 +20,7 @@
 #include <mgba/internal/gb/gb.h>
 #include <mgba/internal/gb/input.h>
 #include <mgba/internal/gb/mbc.h>
+#include "gb/mbc/mbc-private.h" /* _GBMBCLatchRTC */
 #include <mgba/internal/gb/renderers/cache-set.h>
 #include <mgba/internal/sm83/sm83.h>
 #include <mgba-util/audio-buffer.h>
@@ -299,6 +300,32 @@ static void sync_rtc_footer(void) {
   if (gb->memory.mbcType == GB_MBC3_RTC) GBMBCRTCWrite(gb);
 }
 
+/*
+ * The MBC3 RTC footer (struct GBMBCRTCSaveBuffer, 48 bytes): the clock
+ * registers, the latched registers, then a 64-bit Unix time. VBA-M and
+ * SameBoy read the clock as the registers at that time; mGBA reads the latched
+ * registers instead, and writes its last latch time. So that battery saves
+ * move between cores, write both sets as the clock now, and read the clock
+ * registers into mGBA's.
+ */
+#define RTC_REGS_BYTES 20
+#define RTC_MIN_FOOTER 44 /* Some emulators write a 32-bit time. */
+
+static bool has_rtc_footer(size_t size) {
+  struct GB* gb = board();
+  return gb->memory.mbcType == GB_MBC3_RTC && size >= gb->sramSize + RTC_MIN_FOOTER;
+}
+
+static void write_portable_rtc_footer(uint8_t* footer) {
+  struct GB* gb = board();
+  uint8_t regs[5];
+  memcpy(regs, gb->memory.rtcRegs, sizeof(regs));
+  time_t now = gb->memory.rtcLastLatch;
+  _GBMBCLatchRTC(gb->memory.rtc, regs, &now); /* Advances regs to now. */
+  memcpy(footer + RTC_REGS_BYTES, footer, RTC_REGS_BYTES);
+  STORE_64LE((uint64_t)now, 0, (uint64_t*)(footer + 2 * RTC_REGS_BYTES));
+}
+
 EXPORT(gp_ext_ram_size) size_t gp_ext_ram_size(void) {
   sync_rtc_footer();
   struct GB* gb = board();
@@ -321,12 +348,17 @@ EXPORT(gp_ext_ram_write) int gp_ext_ram_write(void* dst, size_t size) {
   }
   memcpy(dst, sram, size);
   free(sram);
+  if (has_rtc_footer(size)) write_portable_rtc_footer((uint8_t*)dst + board()->sramSize);
   return 0;
 }
 
 /* Replaces battery RAM (plus any RTC footer) with |src|. */
 EXPORT(gp_ext_ram_read) int gp_ext_ram_read(void* src, size_t size) {
   size_t sram_size = board()->sramSize;
+  if (has_rtc_footer(size)) {
+    uint8_t* footer = (uint8_t*)src + sram_size;
+    memcpy(footer + RTC_REGS_BYTES, footer, RTC_REGS_BYTES);
+  }
   struct VFile* vf;
   if (size < sram_size) {
     /* mGBA would take a short file's tail for footer data: zero-fill. */

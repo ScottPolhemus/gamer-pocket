@@ -2,8 +2,9 @@ import { parseCartridgeHeader } from '../cartridge.ts'
 import { SCREEN_HEIGHT, SCREEN_WIDTH, type CoreId, type EmulatorCore } from '../types.ts'
 
 /**
- * The C API shared by the core modules: binjgb.wasm (native/gamer_pocket.c)
- * and mgba.wasm (native/mgba_wrapper.c).
+ * The C API shared by the core modules: sameboy.wasm
+ * (native/sameboy_wrapper.c), binjgb.wasm (native/gamer_pocket.c) and
+ * mgba.wasm (native/mgba_wrapper.c).
  */
 interface CoreExports {
   memory: WebAssembly.Memory
@@ -24,7 +25,7 @@ interface CoreExports {
   gp_state_size(): number
   gp_state_write(dst: number, size: number): number
   gp_state_read(src: number, size: number): number
-  /** mGBA only: the wall-clock time its MBC3 real-time clock follows. */
+  /** SameBoy and mGBA: the wall-clock time their real-time clocks follow. */
   gp_set_time?(unixSeconds: number): void
 }
 
@@ -46,8 +47,10 @@ const FRAME_BYTES = SCREEN_WIDTH * SCREEN_HEIGHT * 4
  * An emulator core compiled to a standalone WebAssembly module with no
  * imports, exposing the `gp_*` C API (see native/). One ROM per instance.
  *
+ * - SameBoy (https://sameboy.github.io): highly accurate, with a wall-clock
+ *   RTC.
  * - binjgb (https://github.com/binji/binjgb): small and fast.
- * - mGBA (https://mgba.io): more accurate, with a wall-clock RTC.
+ * - mGBA (https://mgba.io): more accurate than binjgb, with a wall-clock RTC.
  */
 export class WasmCore implements EmulatorCore {
   readonly id: CoreId
@@ -169,8 +172,8 @@ export class WasmCore implements EmulatorCore {
     const maxSize = this.saveRamSize
     if (!maxSize) return
     // Saves from other emulators may carry trailing RTC data or be short.
-    // binjgb needs exactly its own size; mGBA reads an RTC footer if present
-    // and fills missing cartridge RAM itself.
+    // binjgb needs exactly its own size; mGBA and SameBoy read an RTC footer
+    // if present and fill missing cartridge RAM themselves.
     const size = this.id === 'binjgb' ? maxSize : Math.min(data.length, maxSize)
     this.withBuffer(size, (ptr) => {
       const view = this.bytes(ptr, size)

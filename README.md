@@ -14,8 +14,9 @@ battery saves and an automatic save state whenever you pause or leave the page.
 - Multi-touch on-screen controls (slide between buttons, press diagonals),
   mouse, and keyboard
 - 11 colour themes (also used for the home-screen icon), optional LCD grid
-- Two emulator cores, [binjgb](https://github.com/binji/binjgb) (default) and
-  [mGBA](https://mgba.io), selectable in Settings
+- Three emulator cores, selectable in Settings:
+  [SameBoy](https://sameboy.github.io) (default),
+  [binjgb](https://github.com/binji/binjgb) and [mGBA](https://mgba.io)
 - Works offline once loaded; installable to the home screen
 
 ### Keyboard
@@ -71,7 +72,7 @@ The e2e tests use a tiny test ROM generated in code
   - `types.ts` defines **`EmulatorCore`**, the abstraction every core
     implements (load ROM, advance time, frame buffer, audio, buttons, battery
     RAM, save states). Nothing above it knows which emulator is in use.
-  - `cores/WasmCore.ts` implements it for both bundled cores, which are
+  - `cores/WasmCore.ts` implements it for all three bundled cores, which are
     compiled to WebAssembly with the same C API.
   - `worker/` runs the core off the main thread, rendering straight to an
     `OffscreenCanvas` and streaming audio straight to the worklet, so React
@@ -88,20 +89,22 @@ The e2e tests use a tiny test ROM generated in code
 
 ### The emulator cores
 
-Both cores are vendored as pinned git submodules and compiled to
+All three cores are vendored as pinned git submodules and compiled to
 self-contained WebAssembly modules with **plain clang and no Emscripten**:
 
-| Core                                      | License | Module (brotli) | Notes                                                                     |
-| ----------------------------------------- | ------- | --------------- | ------------------------------------------------------------------------- |
-| [binjgb](https://github.com/binji/binjgb) | MIT     | 22 KB           | Default. Small and fast; Gambatte colour curve (matches the original app) |
-| [mGBA](https://mgba.io) (GB core only)    | MPL-2.0 | 45 KB           | More accurate (esp. Game Boy Color); wall-clock real-time clock           |
+| Core                                      | License | Module (brotli) | Notes                                                                                 |
+| ----------------------------------------- | ------- | --------------- | ------------------------------------------------------------------------------------- |
+| [SameBoy](https://sameboy.github.io)      | Expat   | 49 KB           | Default. The most accurate, especially for Game Boy Color; wall-clock real-time clock |
+| [binjgb](https://github.com/binji/binjgb) | MIT     | 22 KB           | Smallest and fastest (suits embeds); Gambatte colour curve (matches the original app) |
+| [mGBA](https://mgba.io) (GB core only)    | MPL-2.0 | 45 KB           | Accurate; wall-clock real-time clock; the route to Game Boy Advance support           |
 
-- `native/gamer_pocket.c` (binjgb) and `native/mgba_wrapper.c` (mGBA) export
-  the same small C API (`gp_*`) that `WasmCore` binds to. For example, they
-  drain audio into float32 on every call; mGBA's 131 kHz output goes through
-  its own windowed-sinc resampler.
+- `native/sameboy_wrapper.c`, `native/gamer_pocket.c` (binjgb) and
+  `native/mgba_wrapper.c` export the same small C API (`gp_*`) that
+  `WasmCore` binds to. For example, they drain audio into float32 on every
+  call; mGBA's 131 kHz output goes through its own windowed-sinc resampler.
 - `native/libc/` is a minimal freestanding libc (allocator, `memcpy` via
-  bulk-memory instructions, string functions, `sin`/`cos`, etc.).
+  bulk-memory instructions, string functions, `sin`/`cos`/`exp`/`log`/`pow`,
+  etc.).
 - The resulting `.wasm` files have **no imports and no JS glue**, so they run
   anywhere (worker, worklet, Node) and load with a plain
   `WebAssembly.instantiate`. Each is fetched only when first used.
@@ -110,12 +113,12 @@ The built modules are committed (`src/emulator/cores/*.wasm`), so app
 development needs no C toolchain. To rebuild them (clang 18+ with `wasm-ld`):
 
 ```sh
-git submodule update --init native/binjgb native/mgba
-npm run build:wasm            # or: npm run build:wasm -- mgba
+git submodule update --init native/sameboy native/binjgb native/mgba
+npm run build:wasm            # or: npm run build:wasm -- sameboy
 ```
 
 CI verifies the committed binaries are reproducible from the pinned sources.
-See [bench/README.md](bench/README.md) for speed, size and load-time benchmarks of the two cores.
+See [bench/README.md](bench/README.md) for speed, size and load-time benchmarks of the three cores.
 
 The Settings menu picks the core that new games start on. Save states are
 tagged with the core's `id` (their format is core-specific), so a saved game
@@ -165,10 +168,15 @@ that path open:
 
 ## Known limitations
 
+- SameBoy runs from small stand-in boot ROMs written for this app rather than
+  its own boot ROMs, which need an assembler this build doesn't use. So
+  there's no boot animation, and a few test ROMs that check the exact state
+  the real boot ROM leaves behind fail.
 - With binjgb, the MBC3 real-time clock (e.g. Pokémon Gold/Silver) follows
   emulated time, not wall-clock time, and is only persisted in save states.
-  mGBA follows the wall clock and stores the clock in battery saves (the
-  48-byte footer shared with VBA-M and BGB).
+  SameBoy and mGBA follow the wall clock and store it in battery saves (the
+  48-byte footer shared with VBA-M and BGB), so a save carries its clock
+  between them.
 - binjgb describes its Game Boy Color support as "hacky-but-passable" (its DMG
   emulation is cycle-accurate). Super Game Boy borders aren't shown.
 - mGBA has no colour correction for Game Boy Color games here (colours are
@@ -177,6 +185,9 @@ that path open:
 
 ## Credits
 
+- [SameBoy](https://sameboy.github.io), Copyright © 2015–2026 Lior Halphon
+  (Expat license; source in `native/sameboy`, unmodified, built by
+  `native/build.sh`)
 - [binjgb](https://github.com/binji/binjgb) by Ben Smith (MIT)
 - [mGBA](https://mgba.io), Copyright © 2013–2026 Jeffrey Pfau (MPL-2.0; source in
   `native/mgba`, unmodified, built by `native/build.sh`)

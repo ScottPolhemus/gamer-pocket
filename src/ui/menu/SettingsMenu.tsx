@@ -44,7 +44,7 @@ export function SettingsMenu() {
       </select>
       <select
         className={styles.select}
-        aria-label="Emulator"
+        aria-label="Core"
         title="Emulator core for new games (saved games resume on the core that saved them)"
         value={core}
         onChange={(event) => {

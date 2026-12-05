@@ -1,5 +1,6 @@
 /*
- * Minimal freestanding libc for building the emulator cores (binjgb, mGBA)
+ * Minimal freestanding libc for building the emulator cores (binjgb, mGBA,
+ * SameBoy)
  * to wasm32 with plain clang (no Emscripten / WASI sysroot). Only what the
  * cores need; the linker drops whatever a core doesn't use.
  *
@@ -7,12 +8,16 @@
  * coalescing. The cores make a handful of large, long-lived allocations
  * (emulator state, ROM, audio/state buffers), so this is more than adequate.
  */
+#include <errno.h>
+#include <stdarg.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 #include <math.h>
+#include <time.h>
 
 #define WASM_PAGE_SIZE 65536u
 #define ALIGNMENT 16u
@@ -276,6 +281,131 @@ static double sincos_quadrant(double x, int shift) {
 
 double sin(double x) { return sincos_quadrant(x, 0); }
 double cos(double x) { return sincos_quadrant(x, 1); }
+
+/*
+ * exp/log/pow, accurate to ~1e-15: SameBoy uses pow() for its audio filter
+ * coefficients and Game Boy Color colour correction, computed at setup and
+ * on palette writes, not per sample or pixel.
+ */
+#define LN2 0.69314718055994530942
+
+/* 2^k for -1022 <= k <= 1023, built from its bits. */
+static double pow2(int k) {
+  union { uint64_t bits; double value; } u = {(uint64_t)(k + 1023) << 52};
+  return u.value;
+}
+
+double exp(double x) {
+  if (x > 709) return INFINITY;
+  if (x < -745) return 0;
+  double k = __builtin_nearbyint(x / LN2);
+  /* ln 2 split in two (as in fdlibm) so k * LN2_HI is exact. */
+  double r = (x - k * 6.93147180369123816490e-01) - k * 1.90821492927058770002e-10;
+  double term = 1, sum = 1;
+  for (int i = 1; i < 18; ++i) {
+    term *= r / i;
+    sum += term;
+  }
+  int e = (int)k; /* -1075 <= e <= 1023 */
+  return e < -1022 ? sum * pow2(e + 1022) * pow2(-1022) : sum * pow2(e);
+}
+
+double log(double x) {
+  if (x < 0 || isnan(x)) return NAN;
+  if (x == 0) return -INFINITY;
+  if (isinf(x)) return x;
+  int k = 0;
+  if (x < 0x1p-1022) { /* Subnormal: scale into the normal range. */
+    x *= 0x1p54;
+    k = -54;
+  }
+  union { double value; uint64_t bits; } u = {x};
+  k += (int)((u.bits >> 52) & 0x7ff) - 1022;
+  u.bits = (u.bits & 0x800fffffffffffffull) | 0x3fe0000000000000ull;
+  double m = u.value; /* x = m * 2^k, 0.5 <= m < 1 */
+  if (m < 0.70710678118654752440) {
+    m *= 2;
+    k--;
+  }
+  /* log(m) = 2 atanh(y), |y| <= 0.172 */
+  double y = (m - 1) / (m + 1), y2 = y * y, term = y, sum = 0;
+  for (int i = 1; i < 40; i += 2) {
+    sum += term / i;
+    term *= y2;
+  }
+  return 2 * sum + k * LN2;
+}
+
+double pow(double x, double y) {
+  if (y == 0) return 1;
+  if (isnan(x) || isnan(y)) return NAN;
+  if (x == 0) return y > 0 ? 0 : INFINITY;
+  if (x < 0) {
+    /* Only integer powers of negative numbers are real. */
+    if (__builtin_trunc(y) != y) return NAN;
+    double r = exp(y * log(-x));
+    return __builtin_trunc(y * 0.5) != y * 0.5 ? -r : r; /* Odd y. */
+  }
+  return exp(y * log(x));
+}
+
+/* math.h maps round() to __builtin_round, which lowers to this call. */
+double(round)(double x) {
+  double t = __builtin_trunc(x);
+  double d = x - t; /* Exact. */
+  if (d >= 0.5) return t + 1;
+  if (d <= -0.5) return t - 1;
+  return t;
+}
+
+int abs(int x) { return x < 0 ? -x : x; }
+
+static unsigned long s_rand_state = 1;
+int rand(void) {
+  s_rand_state = s_rand_state * 1103515245u + 12345u;
+  return (int)((s_rand_state >> 16) & RAND_MAX);
+}
+void srand(unsigned seed) { s_rand_state = seed; }
+
+int errno;
+
+/* SameBoy's WorkBoy accessory clock; not emulated, so always the epoch. */
+struct tm* localtime(const time_t* t) {
+  static struct tm tm;
+  (void)t;
+  memset(&tm, 0, sizeof tm);
+  tm.tm_mday = 1;
+  tm.tm_year = 70;
+  return &tm;
+}
+
+/* SameBoy formats log messages; logging is dropped on wasm. */
+int vasprintf(char** out, const char* fmt, va_list args) {
+  (void)fmt, (void)args;
+  *out = calloc(1, 1);
+  return *out ? 0 : -1;
+}
+
+/*
+ * File access fails: the cores are only given memory buffers. (SameBoy's
+ * save-state code keeps a file-backed path alongside its buffer path.)
+ */
+int fclose(FILE* f) {
+  (void)f;
+  return -1;
+}
+int fseek(FILE* f, long offset, int whence) {
+  (void)f, (void)offset, (void)whence;
+  return -1;
+}
+long ftell(FILE* f) {
+  (void)f;
+  return -1;
+}
+size_t fwrite(const void* ptr, size_t size, size_t count, FILE* f) {
+  (void)ptr, (void)size, (void)count, (void)f;
+  return 0;
+}
 
 /* Only used by binjgb's desktop-only replace_extension(); never called. */
 int snprintf(char* buf, size_t size, const char* fmt, ...) {

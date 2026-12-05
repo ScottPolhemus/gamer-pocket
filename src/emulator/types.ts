@@ -10,13 +10,19 @@
  * Implementations must not depend on DOM APIs: they run inside a Worker.
  */
 
-/** The emulator cores the app ships, in menu order. */
+/**
+ * The emulator cores the app ships, in menu order:
+ * - SameBoy (the default): the most accurate, especially for Game Boy Color.
+ * - binjgb: the smallest and fastest; suits embeds where size matters most.
+ * - mGBA: kept for its Game Boy Advance core, should the app support GBA.
+ */
 export const CORES = [
+  { id: 'sameboy', label: 'SameBoy' },
   { id: 'binjgb', label: 'binjgb' },
   { id: 'mgba', label: 'mGBA' },
 ] as const
 export type CoreId = (typeof CORES)[number]['id']
-export const DEFAULT_CORE: CoreId = 'binjgb'
+export const DEFAULT_CORE: CoreId = 'sameboy'
 
 export function isCoreId(value: unknown): value is CoreId {
   return CORES.some((core) => core.id === value)

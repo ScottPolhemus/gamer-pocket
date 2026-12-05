@@ -7,7 +7,7 @@ import { WasmCore } from '../src/emulator/cores/WasmCore.ts'
 import { BUTTON_BITS, type CoreId } from '../src/emulator/types.ts'
 import { makeTestRom } from '../tests/fixtures/testRom.ts'
 
-export const CORE_IDS: readonly CoreId[] = ['binjgb', 'mgba']
+export const CORE_IDS: readonly CoreId[] = ['sameboy', 'binjgb', 'mgba']
 
 /** Freely distributable ROMs from the cores' own repositories. */
 export const ROMS = [
