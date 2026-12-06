@@ -58,14 +58,15 @@
     margin-bottom: 9px;
   }
 
-  /* In the A/B column, level with the top of the screen and centred over A/B. */
+  /* In the A/B column, level with the top of the LCD (inside the screen's
+     8px top bezel, see Screen.module.css) and centred over A/B. */
   @media (max-height: 500px) and (min-width: 667px) {
     grid-column: 3;
     grid-row: 2;
     align-self: start;
     justify-self: center;
     width: auto;
-    margin: 0;
+    margin: 8px 0 0;
   }
 }
 
