@@ -126,6 +126,49 @@ test('saved games resume on the core that saved them', async ({ page, core }) =>
   await expect.poll(() => screenShade(page)).toBe(LIGHT_GRAY[otherCore])
 })
 
+test('pausing finishes saving first, and leaving mid-save asks', async ({ page }) => {
+  await addTestRom(page)
+  await startGame(page)
+
+  // Hold the save store with another transaction, so the pause save waits.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const open = indexedDB.open('gamer-pocket-library')
+        open.onsuccess = () => {
+          const store = open.result.transaction('saveStates', 'readwrite').objectStore('saveStates')
+          const w = window as unknown as { releaseSaves?: boolean }
+          const keepAlive = () => {
+            if (w.releaseSaves) return
+            store.count().onsuccess = keepAlive
+          }
+          keepAlive()
+          resolve()
+        }
+      }),
+  )
+  const leavingIsBlocked = () =>
+    page.evaluate(() => {
+      const event = new Event('beforeunload', { cancelable: true })
+      window.dispatchEvent(event)
+      return event.defaultPrevented
+    })
+
+  await tapScreen(page)
+  await page.waitForTimeout(300)
+  // Not shown as paused (no menu) until the state is stored...
+  await expect(screen(page)).toHaveAttribute('data-status', 'running')
+  await expect(page.getByRole('button', { name: 'Resume' })).toHaveCount(0)
+  // ...and meanwhile, leaving the page asks first.
+  expect(await leavingIsBlocked()).toBe(true)
+
+  await page.evaluate(() => {
+    ;(window as unknown as { releaseSaves: boolean }).releaseSaves = true
+  })
+  await expect(screen(page)).toHaveAttribute('data-status', 'paused')
+  expect(await leavingIsBlocked()).toBe(false)
+})
+
 test('saves automatically when the page is hidden', async ({ page }) => {
   await addTestRom(page)
   await startGame(page)

@@ -147,6 +147,10 @@ export class PlayerController {
   private suspended = false
   /** Battery RAM writes in flight; awaited before reading SRAM back. */
   private saveRamWrites: Promise<void> = Promise.resolve()
+  /** Saves being written; leaving the page asks first while there are any. */
+  private savesInFlight = 0
+  /** The window whose lifecycle is followed (see connectLifecycle). */
+  private page: Window | null = null
   /** The sensor currently fed to the emulator. */
   private activeSensor: CartridgeSensor | null = null
   private noticeTimer: ReturnType<typeof setTimeout> | undefined
@@ -308,14 +312,21 @@ export class PlayerController {
     })
   }
 
-  /** Pauses, saving a state to resume from later. */
+  /**
+   * Pauses, saving a state to resume from later. The game shows as paused
+   * (and its menu appears) once the state is stored, a few milliseconds
+   * later, so leaving the page from the pause menu never loses it.
+   */
   pause(): Promise<void> {
     return this.action(async () => {
       if (this.state.status !== 'running') return
       this.emulator.setButtons(0)
       await this.emulator.stop()
-      this.setState({ status: 'paused' })
-      await this.saveSnapshot()
+      try {
+        await this.saveSnapshot()
+      } finally {
+        this.setState({ status: 'paused' })
+      }
     })
   }
 
@@ -434,7 +445,11 @@ export class PlayerController {
     target.addEventListener('pagehide', onHide)
     target.addEventListener('pageshow', onShow)
     target.addEventListener('blur', onBlur)
+    this.page = target
+    this.updateLeaveGuard()
     return () => {
+      target.removeEventListener('beforeunload', this.onBeforeUnload)
+      this.page = null
       doc.removeEventListener('visibilitychange', onVisibilityChange)
       target.removeEventListener('pagehide', onHide)
       target.removeEventListener('pageshow', onShow)
@@ -507,9 +522,40 @@ export class PlayerController {
   private async saveSnapshot(): Promise<void> {
     const gameId = this.liveGameId
     if (!gameId) return
-    const { coreId, state, screenshot } = await this.emulator.snapshot()
-    await this.library.putSaveState({ gameId, coreId, state, screenshot, savedAt: Date.now() })
+    await this.whileSaving(async () => {
+      const { coreId, state, screenshot } = await this.emulator.snapshot()
+      await this.library.putSaveState({ gameId, coreId, state, screenshot, savedAt: Date.now() })
+    })
     if (this.state.game?.id === gameId) this.setState({ hasSaveState: true })
+  }
+
+  /**
+   * Runs a save. Browsers don't wait for unfinished work when a page is
+   * closed or reloaded, so until it's stored, leaving asks first: the
+   * browser's "Leave site?" prompt. Saves take milliseconds, so this is
+   * rarely seen. (The listener is only added while saving, as it can keep
+   * some browsers from caching the page for Back/Forward.)
+   */
+  private async whileSaving<T>(save: () => Promise<T>): Promise<T> {
+    this.savesInFlight++
+    this.updateLeaveGuard()
+    try {
+      return await save()
+    } finally {
+      this.savesInFlight--
+      this.updateLeaveGuard()
+    }
+  }
+
+  private updateLeaveGuard(): void {
+    if (!this.page) return
+    if (this.savesInFlight > 0) this.page.addEventListener('beforeunload', this.onBeforeUnload)
+    else this.page.removeEventListener('beforeunload', this.onBeforeUnload)
+  }
+
+  private readonly onBeforeUnload = (event: BeforeUnloadEvent): void => {
+    if (this.savesInFlight === 0) return
+    event.preventDefault()
   }
 
   /** Unloads the live session (flushing its battery save). */
@@ -524,7 +570,7 @@ export class PlayerController {
     const gameId = this.liveGameId
     if (!gameId || !data.length) return
     this.saveRamWrites = this.saveRamWrites
-      .then(() => this.library.putSaveRam(gameId, data))
+      .then(() => this.whileSaving(() => this.library.putSaveRam(gameId, data)))
       .then(() => {
         if (this.state.game?.id === gameId) this.setState({ hasSaveRam: true })
       })
