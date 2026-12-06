@@ -1,4 +1,4 @@
-import { CORES, type CoreId } from '../../src/emulator/types.ts'
+import { supportsRumble } from '../../src/emulator/types.ts'
 import { makeTestRom } from '../fixtures/testRom.ts'
 import {
   addTestRom,
@@ -6,21 +6,21 @@ import {
   expectShade,
   openApp,
   pressKey,
+  resume,
   screen,
-  screenShade,
   SHADES,
   startGame,
   tapScreen,
   test,
 } from './helpers.ts'
 
-test.beforeEach(async ({ page, core }) => {
-  await openApp(page, core)
+test.beforeEach(async ({ page }) => {
+  await openApp(page)
 })
 
 test('plays a ROM with keyboard input', async ({ page }) => {
   await addTestRom(page)
-  await expect(page.getByRole('combobox', { name: 'Game' })).toHaveValue(/[0-9a-f]{64}/)
+  await expect(page.getByRole('button', { name: 'GPTEST' })).toHaveAttribute('aria-current', 'true')
   await startGame(page)
 
   await pressKey(page, 'KeyX') // A
@@ -44,18 +44,20 @@ test('on-screen controls press buttons', async ({ page }) => {
   await expect(a).not.toHaveAttribute('data-pressed')
 })
 
-test('pause, resume, restart and change ROM', async ({ page }) => {
+test('pause, resume, restart and change game', async ({ page }) => {
   await addTestRom(page)
   await startGame(page)
   await pressKey(page, 'KeyX')
   await expectShade(page, SHADES.lightGray)
 
   await tapScreen(page)
-  await expect(page.getByText('Paused - Tap screen to resume')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'GPTEST' })).toBeVisible()
   await expect(screen(page)).toHaveAttribute('data-status', 'paused')
 
+  // Only the Resume button resumes; another tap on the screen doesn't.
   await tapScreen(page)
-  await expect(screen(page)).toHaveAttribute('data-status', 'running')
+  await expect(screen(page)).toHaveAttribute('data-status', 'paused')
+  await resume(page)
 
   // Restart keeps the battery save (the latched colour).
   await tapScreen(page)
@@ -64,14 +66,20 @@ test('pause, resume, restart and change ROM', async ({ page }) => {
   await expectShade(page, SHADES.lightGray)
 
   await tapScreen(page)
-  await page.getByRole('button', { name: 'Change ROM' }).click()
+  await page.getByRole('button', { name: 'Change Game' }).click()
   await expect(screen(page)).toHaveAttribute('data-status', 'idle')
   await expect(page.getByRole('button', { name: 'Add ROM File' })).toBeVisible()
 
+  // Back returns to the game's pause screen.
+  await page.getByRole('button', { name: 'Back' }).click()
+  await expect(screen(page)).toHaveAttribute('data-status', 'paused')
+  await expect(page.getByRole('heading', { name: 'GPTEST' })).toBeVisible()
+  await page.getByRole('button', { name: 'Change Game' }).click()
+  await expect(screen(page)).toHaveAttribute('data-status', 'idle')
+
   // The game stays in the library and can be resumed from its saved state.
-  await page.getByRole('combobox', { name: 'Game' }).selectOption({ label: 'GPTEST' })
-  await page.getByRole('button', { name: 'Resume' }).click()
-  await expect(screen(page)).toHaveAttribute('data-status', 'running')
+  await page.getByRole('button', { name: 'GPTEST' }).click()
+  await resume(page)
   await expectShade(page, SHADES.lightGray)
 })
 
@@ -81,46 +89,94 @@ test('restores the paused game after a reload', async ({ page }) => {
   await pressKey(page, 'KeyZ')
   await expectShade(page, SHADES.darkGray)
   await tapScreen(page)
-  await expect(page.getByText('Paused - Tap screen to resume')).toBeVisible()
+  await expect(screen(page)).toHaveAttribute('data-status', 'paused')
 
   await page.reload()
-  await expect(page.getByText('Paused - Tap screen to resume')).toBeVisible()
-  await tapScreen(page)
-  await expect(screen(page)).toHaveAttribute('data-status', 'running')
+  await expect(screen(page)).toHaveAttribute('data-status', 'paused')
+  await resume(page)
   await expectShade(page, SHADES.darkGray)
 })
 
-test('saved games resume on the core that saved them', async ({ page, core }) => {
-  // The cores render the test ROM's light gray slightly differently.
-  const LIGHT_GRAY: Record<CoreId, number> = { sameboy: 170, binjgb: 170, mgba: 173 }
-  const index = CORES.findIndex(({ id }) => id === core)
-  const other = CORES[(index + 1) % CORES.length] ?? CORES[0]
-  const otherCore = other.id
-
+test('saves every 15 seconds while playing', async ({ page }) => {
+  await page.clock.install()
+  await page.reload()
   await addTestRom(page)
   await startGame(page)
-  await pressKey(page, 'KeyX')
-  await expect.poll(() => screenShade(page)).toBe(LIGHT_GRAY[core])
+  const savedAt = () =>
+    page.evaluate(
+      () =>
+        new Promise<number | null>((resolve, reject) => {
+          const open = indexedDB.open('gamer-pocket-library')
+          open.onerror = () => {
+            reject(new Error('Could not open the library'))
+          }
+          open.onsuccess = () => {
+            const store = open.result.transaction('saveStates').objectStore('saveStates')
+            const all = store.getAll()
+            all.onsuccess = () => {
+              const [record] = all.result as { savedAt: number }[]
+              resolve(record?.savedAt ?? null)
+              open.result.close()
+            }
+          }
+        }),
+    )
+
+  expect(await savedAt()).toBeNull()
+  await page.clock.fastForward(14_000)
+  await page.waitForTimeout(200)
+  expect(await savedAt()).toBeNull()
+  await page.clock.fastForward(1_000)
+  await expect.poll(savedAt).not.toBeNull()
+  const first = await savedAt()
+
+  // And again, a full interval after that.
+  await page.clock.fastForward(15_000)
+  await expect.poll(savedAt).toBeGreaterThan(first ?? 0)
+  await expect(screen(page)).toHaveAttribute('data-status', 'running')
+})
+
+test('pausing finishes saving first, and leaving mid-save asks', async ({ page }) => {
+  await addTestRom(page)
+  await startGame(page)
+
+  // Hold the save store with another transaction, so the pause save waits.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const open = indexedDB.open('gamer-pocket-library')
+        open.onsuccess = () => {
+          const store = open.result.transaction('saveStates', 'readwrite').objectStore('saveStates')
+          const w = window as unknown as { releaseSaves?: boolean }
+          const keepAlive = () => {
+            if (w.releaseSaves) return
+            store.count().onsuccess = keepAlive
+          }
+          keepAlive()
+          resolve()
+        }
+      }),
+  )
+  const leavingIsBlocked = () =>
+    page.evaluate(() => {
+      const event = new Event('beforeunload', { cancelable: true })
+      window.dispatchEvent(event)
+      return event.defaultPrevented
+    })
 
   await tapScreen(page)
-  await page.getByRole('button', { name: 'Change ROM' }).click()
-  await page.getByRole('button', { name: 'Settings' }).click()
-  await page.getByRole('combobox', { name: 'Core' }).selectOption({ label: `${other.label} core` })
-  await page.getByRole('button', { name: 'Back' }).click()
-  await page.getByRole('combobox', { name: 'Game' }).selectOption({ label: 'GPTEST' })
-
-  // Resuming restores the save state on its own core...
-  await page.getByRole('button', { name: 'Resume' }).click()
+  await page.waitForTimeout(300)
+  // Not shown as paused (no menu) until the state is stored...
   await expect(screen(page)).toHaveAttribute('data-status', 'running')
-  await expect.poll(() => screenShade(page)).toBe(LIGHT_GRAY[core])
+  await expect(page.getByRole('button', { name: 'Resume' })).toHaveCount(0)
+  // ...and meanwhile, leaving the page asks first.
+  expect(await leavingIsBlocked()).toBe(true)
 
-  // ...while starting afresh uses the selected core, with the battery save.
-  await tapScreen(page)
-  await page.getByRole('button', { name: 'Change ROM' }).click()
-  await page.getByRole('combobox', { name: 'Game' }).selectOption({ label: 'GPTEST' })
-  await page.getByRole('button', { name: 'Start' }).click()
-  await expect(screen(page)).toHaveAttribute('data-status', 'running')
-  await expect.poll(() => screenShade(page)).toBe(LIGHT_GRAY[otherCore])
+  await page.evaluate(() => {
+    ;(window as unknown as { releaseSaves: boolean }).releaseSaves = true
+  })
+  await expect(screen(page)).toHaveAttribute('data-status', 'paused')
+  expect(await leavingIsBlocked()).toBe(false)
 })
 
 test('saves automatically when the page is hidden', async ({ page }) => {
@@ -151,7 +207,7 @@ test('saves automatically when the page is hidden', async ({ page }) => {
     .toBe(1)
 
   await page.reload()
-  await expect(page.getByText('Paused - Tap screen to resume')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Resume' })).toBeVisible()
 })
 
 test('exports and imports battery saves', async ({ page }) => {
@@ -161,6 +217,11 @@ test('exports and imports battery saves', async ({ page }) => {
   await expectShade(page, SHADES.darkGray)
   await tapScreen(page)
   await page.getByRole('button', { name: 'Manage Save' }).click()
+  await expect(page.getByText('GPTEST.sav')).toBeVisible()
+
+  // Settings opened from here goes back here.
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('button', { name: 'Back' }).click()
   await expect(page.getByText('GPTEST.sav')).toBeVisible()
 
   const downloadPromise = page.waitForEvent('download')
@@ -187,28 +248,132 @@ test('exports and imports battery saves', async ({ page }) => {
 })
 
 test('settings change the theme and persist', async ({ page }) => {
-  await page.getByRole('button', { name: 'Settings' }).click()
-  await page.getByRole('combobox', { name: 'Color' }).selectOption({ label: 'Teal' })
-  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(0, 128, 128)')
-  await page.getByRole('combobox', { name: 'Screen filter' }).selectOption({ label: 'LCD' })
-  const blending = page.getByRole('combobox', { name: 'Frame blending' })
-  await expect(blending).toHaveValue('true')
-  await blending.selectOption({ label: 'No blending' })
-  await page.getByRole('button', { name: 'Back' }).click()
+  const toggle = (name: string) => page.getByRole('switch', { name })
 
-  await page.getByText('Mute').click()
-  await expect(page.getByRole('checkbox')).toBeChecked()
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('radio', { name: 'Teal' }).check()
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(0, 128, 128)')
+  await expect(toggle('LCD grid')).not.toBeChecked()
+  await toggle('LCD grid').check()
+  const mute = page.getByRole('button', { name: 'Mute' })
+  await mute.click()
+  await expect(mute).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: 'Back' }).click()
 
   await page.reload()
   await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(0, 128, 128)')
-  await expect(page.getByRole('checkbox')).toBeChecked()
+  await expect(mute).toHaveAttribute('aria-pressed', 'true')
   await page.getByRole('button', { name: 'Settings' }).click()
-  await expect(page.getByRole('combobox', { name: 'Frame blending' })).toHaveValue('false')
+  await expect(toggle('LCD grid')).toBeChecked()
   await page.getByRole('button', { name: 'Back' }).click()
   await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute(
     'href',
     /^data:image\/png/,
   )
+})
+
+test('switches turn over with a swipe', async ({ page }) => {
+  const lcd = page.getByRole('switch', { name: 'LCD grid' })
+  const swipe = async (dx: number) => {
+    const box = await lcd.boundingBox()
+    if (!box) throw new Error('LCD grid switch not visible')
+    const x = box.x + box.width / 2
+    const y = box.y + box.height / 2
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x + dx, y, { steps: 5 })
+    await page.mouse.up()
+  }
+
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await expect(lcd).not.toBeChecked()
+  // Left stays off, right turns it on (and the click that ends a swipe doesn't count).
+  await swipe(-30)
+  await expect(lcd).not.toBeChecked()
+  await swipe(30)
+  await expect(lcd).toBeChecked()
+  await swipe(30)
+  await expect(lcd).toBeChecked()
+  await swipe(-30)
+  await expect(lcd).not.toBeChecked()
+  // A click without a swipe turns it over.
+  await lcd.click()
+  await expect(lcd).toBeChecked()
+})
+
+test('the Rumble setting shows only where rumble can be felt', async ({ page, core, isMobile }) => {
+  const rumble = page.getByRole('switch', { name: 'Rumble' })
+  const canRumble = supportsRumble(core)
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await expect(page.getByRole('switch', { name: 'LCD grid' })).toBeVisible()
+
+  // Phones vibrate themselves (Pixel 7 here); desktops don't.
+  await expect(rumble).toHaveCount(canRumble && isMobile ? 1 : 0)
+  if (isMobile) return
+
+  // A gamepad connecting shows it, and disconnecting hides it again.
+  const setGamepad = (connected: boolean) =>
+    page.evaluate((connected) => {
+      const pad = {
+        id: 'Test pad',
+        index: 0,
+        connected: true,
+        mapping: 'standard',
+        timestamp: 0,
+        axes: [0, 0, 0, 0],
+        buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })),
+      }
+      navigator.getGamepads = () => (connected ? [pad as unknown as Gamepad] : [])
+      window.dispatchEvent(new Event(connected ? 'gamepadconnected' : 'gamepaddisconnected'))
+    }, connected)
+  await setGamepad(true)
+  await expect(rumble).toHaveCount(canRumble ? 1 : 0)
+  await setGamepad(false)
+  await expect(rumble).toHaveCount(0)
+})
+
+test('menus work with the keyboard', async ({ page }) => {
+  await addTestRom(page)
+  const settings = page.getByRole('button', { name: 'Settings' })
+  await page.keyboard.press('Tab')
+  await expect(settings).toBeFocused()
+
+  // Enter opens Settings, and focus moves into it.
+  await page.keyboard.press('Enter')
+  const purple = page.getByRole('radio', { name: 'Purple' })
+  await expect(purple).toBeFocused()
+
+  // Left/right change a choice, as radio buttons do; up/down move between rows.
+  await page.keyboard.press('ArrowRight')
+  await expect(page.getByRole('radio', { name: 'Pink' })).toBeChecked()
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(255, 20, 147)')
+  const lcd = page.getByRole('switch', { name: 'LCD grid' })
+  await page.keyboard.press('ArrowDown')
+  await expect(lcd).toBeFocused()
+
+  // Space and Enter turn a switch over.
+  await page.keyboard.press('Space')
+  await expect(lcd).toBeChecked()
+  await page.keyboard.press('Enter')
+  await expect(lcd).not.toBeChecked()
+
+  // Game keys aren't mapped to the joypad in menus.
+  await page.keyboard.press('KeyX')
+  await expect(screen(page)).toHaveAttribute('data-status', 'ready')
+
+  // Shift+Tab back to Back (past the colours and Mute); Space presses it.
+  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press('Shift+Tab')
+  await expect(page.getByRole('button', { name: 'Back' })).toBeFocused()
+  await page.keyboard.press('Space')
+  await expect(page.getByRole('button', { name: 'GPTEST' })).toBeFocused()
+
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowDown')
+  await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(screen(page)).toHaveAttribute('data-status', 'running')
 })
 
 test('rejects files that are not ROMs', async ({ page }) => {
@@ -309,14 +474,35 @@ test('plays audio, and mute silences it', async ({ page }) => {
     })
 
   await addTestRom(page)
-  await page.getByRole('button', { name: 'Start' }).click()
+  await page.getByRole('button', { name: 'Start', exact: true }).click()
   await expect.poll(level).toBeGreaterThan(0.2)
 
   await tapScreen(page)
-  await page.getByText('Mute').click()
-  await tapScreen(page)
-  await expect(screen(page)).toHaveAttribute('data-status', 'running')
-  await expect.poll(level).toBeLessThan(0.001)
+  await page.getByRole('button', { name: 'Mute' }).click()
+  // Watch the output from the moment of resuming: no sound may leak out. The
+  // analyser still holds audio from before pausing, so only look at the latest
+  // render quantum, once the (frozen while suspended) clock has moved on.
+  await page.evaluate(() => {
+    const w = window as unknown as { analyser: AnalyserNode; peak: number }
+    const { analyser } = w
+    const data = new Float32Array(analyser.fftSize)
+    const latest = data.subarray(data.length - 128)
+    const start = analyser.context.currentTime
+    w.peak = 0
+    const sample = () => {
+      if (analyser.context.currentTime > start) {
+        analyser.getFloatTimeDomainData(data)
+        w.peak = Math.max(w.peak, Math.max(...latest) - Math.min(...latest))
+      }
+      setTimeout(sample, 2)
+    }
+    sample()
+  })
+  await resume(page)
+  await page.waitForTimeout(500)
+  expect(await page.evaluate(() => (window as unknown as { peak: number }).peak)).toBeLessThan(
+    0.001,
+  )
 })
 
 test('imports games and saves from the previous version', async ({ page }) => {
@@ -351,7 +537,7 @@ test('imports games and saves from the previous version', async ({ page }) => {
   })
   await page.reload()
 
-  await page.getByRole('combobox', { name: 'Game' }).selectOption({ label: 'GPTEST' })
-  await page.getByRole('button', { name: 'Start' }).click()
+  await page.getByRole('button', { name: 'GPTEST' }).click()
+  await page.getByRole('button', { name: 'Start', exact: true }).click()
   await expectShade(page, SHADES.darkGray)
 })

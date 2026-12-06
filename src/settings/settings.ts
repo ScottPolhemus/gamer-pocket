@@ -1,7 +1,5 @@
 import { useSyncExternalStore } from 'react'
 
-import { DEFAULT_CORE, isCoreId, type CoreId } from '../emulator/types.ts'
-
 export const THEME_COLORS = [
   { label: 'Purple', value: 'rebeccapurple' },
   { label: 'Pink', value: 'deeppink' },
@@ -23,38 +21,29 @@ export const SCREEN_FILTERS = [
 ] as const
 export type ScreenFilter = (typeof SCREEN_FILTERS)[number]['value']
 
-/** Whether to blend frames, on cores that can (see EmulatorCore.setFrameBlending). */
-export const FRAME_BLENDING = [
-  { label: 'Blending', value: true },
-  { label: 'No blending', value: false },
-] as const
-
 /** What a Game Boy Camera cartridge sees. */
 export const CAMERA_SOURCES = [
-  { label: 'Front camera', value: 'user' },
-  { label: 'Back camera', value: 'environment' },
-  { label: 'No camera', value: 'off' },
+  { label: 'Front', value: 'user' },
+  { label: 'Back', value: 'environment' },
+  { label: 'None', value: 'off' },
 ] as const
 export type CameraSource = (typeof CAMERA_SOURCES)[number]['value']
 
 export interface Settings {
   color: ThemeColor
   screenFilter: ScreenFilter
-  frameBlending: boolean
   muted: boolean
-  /** The emulator core new games start on. */
-  core: CoreId
   camera: CameraSource
+  /** Rumble cartridges shake the gamepad (or the device). */
+  rumble: boolean
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   color: 'rebeccapurple',
   screenFilter: 'lcd',
-  // SameBoy's own default.
-  frameBlending: true,
   muted: false,
-  core: DEFAULT_CORE,
   camera: 'user',
+  rumble: true,
 }
 
 const STORAGE_KEY = 'gamer-pocket:settings'
@@ -70,9 +59,8 @@ function parse(raw: string | null): Settings {
     if (SCREEN_FILTERS.some((f) => f.value === stored.screenFilter)) {
       settings.screenFilter = stored.screenFilter as ScreenFilter
     }
-    if (typeof stored.frameBlending === 'boolean') settings.frameBlending = stored.frameBlending
     if (typeof stored.muted === 'boolean') settings.muted = stored.muted
-    if (isCoreId(stored.core)) settings.core = stored.core
+    if (typeof stored.rumble === 'boolean') settings.rumble = stored.rumble
     if (CAMERA_SOURCES.some((c) => c.value === stored.camera)) {
       settings.camera = stored.camera as CameraSource
     }

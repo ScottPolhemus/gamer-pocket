@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { PrintoutRecord } from '../../player/GameLibrary.ts'
 import { usePlayerServices, usePlayerState } from '../PlayerContext.ts'
 import styles from './Menu.module.css'
+import { MenuView } from './MenuView.tsx'
 
 function fileName({ gameTitle, printedAt }: PrintoutRecord): string {
   const date = new Date(printedAt)
@@ -71,17 +72,17 @@ function Printout({ printout, onDelete }: { printout: PrintoutRecord; onDelete: 
       <p className={styles.caption}>
         {printout.gameTitle} · {date}
       </p>
-      <div className={styles.horizontal}>
+      <div className={styles.buttonRow}>
         <button
           type="button"
-          className={styles.button}
+          className={styles.secondary}
           onClick={() => {
             void shareOrSave(printout)
           }}
         >
           {canShare ? 'Share' : 'Save'}
         </button>
-        <button type="button" className={styles.button} onClick={onDelete}>
+        <button type="button" className={styles.secondary} onClick={onDelete}>
           Delete
         </button>
       </div>
@@ -90,7 +91,7 @@ function Printout({ printout, onDelete }: { printout: PrintoutRecord; onDelete: 
 }
 
 /** What the Game Boy Printer printed, newest first. */
-export function PrintoutsMenu() {
+export function PrintoutsMenu({ onBack }: { onBack: () => void }) {
   const { controller } = usePlayerServices()
   const { printouts: count } = usePlayerState()
   const [printouts, setPrintouts] = useState<PrintoutRecord[] | null>(null)
@@ -106,13 +107,11 @@ export function PrintoutsMenu() {
     }
   }, [controller, count])
 
-  if (!printouts) return null
   return (
-    <>
-      <h2 className={styles.title}>Printouts</h2>
-      {printouts.length === 0 && <p className={styles.caption}>Nothing printed yet.</p>}
+    <MenuView title="Printouts" onBack={onBack}>
+      {printouts?.length === 0 && <p className={styles.caption}>Nothing printed yet.</p>}
       <ul className={styles.list}>
-        {printouts.map((printout) => (
+        {printouts?.map((printout) => (
           <Printout
             key={printout.id}
             printout={printout}
@@ -124,6 +123,6 @@ export function PrintoutsMenu() {
           />
         ))}
       </ul>
-    </>
+    </MenuView>
   )
 }

@@ -35,7 +35,14 @@ export function Controls() {
   const pressed = useSyncExternalStore(input.subscribe, input.getPressed)
 
   return CONTROL_GROUPS.map((group) => (
-    <div key={group.id} className={`${styles.container} ${POSITION_CLASS[group.id]}`}>
+    <div
+      key={group.id}
+      className={`${styles.container} ${POSITION_CLASS[group.id]}`}
+      // A mouse press on the controls keeps focus where it is (in a menu).
+      onMouseDown={(event) => {
+        event.preventDefault()
+      }}
+    >
       <div
         className={styles.inner}
         style={{ '--w': group.width, '--h': group.height } as CSSProperties}

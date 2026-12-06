@@ -9,44 +9,68 @@ battery saves and an automatic save state whenever you pause or leave the page.
 ## Features
 
 - Play `.gb` / `.gbc` ROMs; games stay in an on-device library
-- Tap the screen to pause; the game is saved and restored on your next visit
+- Tap the screen to pause; the game is saved and restored on your next visit.
+  It's also saved every 15 seconds while you play, and whenever you switch
+  away
+- Menus fill the Game Boy screen and scale with it: a game library, a pause
+  menu with a large Resume button, and Settings, each scrolling within the
+  screen when it doesn't fit. From the pause menu, Change Game opens the
+  library, whose Back button returns to the game you were playing
 - Battery saves persist automatically; import/export `.sav` files
 - Multi-touch on-screen controls (slide between buttons, press diagonals),
   mouse, keyboard and gamepads
 - 11 colour themes (also used for the home-screen icon), optional LCD grid
-- Frame blending (SameBoy core, on by default): each frame is mixed with the
+- Frame blending (SameBoy, on by default): each frame is mixed with the
   last, as on a real Game Boy's slow LCD, so flickering sprites and
   alternating-frame transparency look as intended
-- Accessories, using the device's own hardware (SameBoy core):
+- Accessories, using the device's own hardware (SameBoy):
   - **Tilt** cartridges (MBC7: Kirby Tilt 'n' Tumble, Command Master) read
     the phone's motion sensor; with no sensor, the mouse tilts the screen
     toward it, and a gamepad's right stick tilts it too
   - the **Game Boy Camera** sees the front or back camera
   - the **Game Boy Printer** is always connected: printouts are kept on the
     device, to share, save or delete
-- Three emulator cores, selectable in Settings:
-  [SameBoy](https://sameboy.github.io) (default),
-  [binjgb](https://github.com/binji/binjgb) and [mGBA](https://mgba.io)
+- **Rumble** cartridges (MBC5 + Rumble: Pokémon Pinball, Perfect Dark, ...)
+  shake the gamepad, or the phone itself (SameBoy and mGBA)
+- Runs on [SameBoy](https://sameboy.github.io); the app can also be built
+  with [binjgb](https://github.com/binji/binjgb) or [mGBA](https://mgba.io)
+  (see [The emulator cores](#the-emulator-cores))
 - Works offline once loaded; installable to the home screen
 
 ### Accessories
 
 Games with a tilt sensor or camera in the cartridge always run on SameBoy,
-whichever core is selected; the printer is only available on SameBoy.
+whichever core the app is built with; the printer is only available on
+SameBoy.
 
 - **Tilt.** The pose the device is in when play starts or resumes counts as
   level, so hold it comfortably and pause/resume to recentre. On iOS the
   first tap on Start or Resume asks for motion access.
 - **Camera.** The camera is on only while the game is playing; pausing turns
-  it off. The pause menu picks the front camera (mirrored, the default), the
-  back camera, or none (the sensor then sees noise, as SameBoy does with no
+  it off. The pause menu's Camera button switches between the front camera
+  (mirrored, the default), the back camera, and none (the sensor then sees noise, as SameBoy does with no
   camera).
 - **Printer.** A printout ends when the game feeds the paper after printing,
   after 10 seconds without printing, or when the game is closed or hidden.
-  The printer button in the menu (shown once something has printed) lists
-  them. Because the printer is always on the link port, games see it as a
+  The Printouts button in the library and pause menu (shown once something
+  has printed) lists them. Because the printer is always on the link port, games see it as a
   link partner. (It's connected when a game first uses the link port, so
   games that never do run at full speed.)
+
+### Rumble
+
+Games with a rumble motor in the cartridge vibrate every connected gamepad
+that supports it (the Gamepad API's dual-rumble effect, in Chromium-based
+browsers and Safari), at the strength the game runs the motor. With no such
+gamepad, the device vibrates instead where the browser allows it (Android);
+its motor can't vary its strength, so weaker rumbles are shorter pulses. The
+motor stops whenever the game is paused or hidden. The binjgb core doesn't
+emulate the motor, so rumble needs SameBoy (the default) or mGBA.
+
+Settings has a switch to turn rumble off, shown only where rumble can be
+felt: while a gamepad is connected, or on a touch device with the Vibration
+API (desktop Chrome has the API but no motor, so it doesn't count). It's
+hidden in builds with binjgb.
 
 ### Keyboard
 
@@ -57,6 +81,12 @@ whichever core is selected; the printer is only available on SameBoy.
 | B        | Z, K, M, `;`, `.`, Ctrl, Meta   |
 | Start    | Enter                           |
 | Select   | Shift                           |
+
+In the menus, keys work as they do on any web page instead: Tab and
+Shift+Tab move between controls, Enter or Space presses one (or turns an
+Off/On switch over), and the arrow keys move to the nearest control that
+way (among the colours, left and right change it). Switches also turn over
+with a tap anywhere on them, or a swipe: right for on, left for off.
 
 ### Gamepads
 
@@ -75,7 +105,15 @@ Boy's own:
 | Select   | Back / Share / −                                       |
 | Tilt     | Right stick (tilt cartridges)                          |
 
-The menus are still touch, mouse or keyboard only.
+### Menus with the controls
+
+The on-screen controls and gamepads also work the menus. The first press of
+any button shows a glowing blue focus ring; the D-pad moves it to the
+nearest control in that direction (hold to repeat), and A presses that
+control when released. B, Start and Select do nothing in the menus.
+Touching or clicking the menu hides the ring again. Browsers don't count a
+gamepad press as a user gesture, so a few actions still need a tap or click:
+choosing a file (Add ROM File, Import Save File) and sharing a printout.
 
 ## Development
 
@@ -176,10 +214,22 @@ npm run build:wasm            # or: npm run build:wasm -- sameboy
 CI verifies the committed binaries are reproducible from the pinned sources.
 See [bench/README.md](bench/README.md) for speed, size and load-time benchmarks of the three cores.
 
-The Settings menu picks the core that new games start on. Save states are
-tagged with the core's `id` (their format is core-specific), so a saved game
-always resumes on the core that saved it. Battery saves are portable between
-cores and other emulators.
+The app uses SameBoy. To build it with another core, set the `VITE_CORE`
+environment variable to the core's `id` (`sameboy`, `binjgb` or `mgba`);
+any other value fails the build:
+
+```sh
+VITE_CORE=binjgb npm run build
+```
+
+Frame blending is on by default, on cores that support it (SameBoy). To
+build without it, set `VITE_FRAME_BLENDING=false` (`true` or `false`; any
+other value fails the build).
+
+Save states are tagged with the core's `id` (their format is
+core-specific), so a game saved under one build resumes on the core that
+saved it. Battery saves are portable between cores and other emulators.
+The end-to-end tests build and serve the app once per core.
 
 To add a core, implement `EmulatorCore`, add it to `CORES` in
 `src/emulator/types.ts` and register it in `src/emulator/worker/cores.ts`.

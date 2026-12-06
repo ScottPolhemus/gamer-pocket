@@ -2,8 +2,10 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { registerSW } from 'virtual:pwa-register'
 
+import { CORE, FRAME_BLENDING } from './config.ts'
 import { EmulatorHost } from './emulator/EmulatorHost.ts'
 import { GameInput } from './input/GameInput.ts'
+import { Rumble } from './input/Rumble.ts'
 import { GameLibrary } from './player/GameLibrary.ts'
 import { migrateLegacyData } from './player/legacyMigration.ts'
 import { PlayerController } from './player/PlayerController.ts'
@@ -23,7 +25,7 @@ const root = createRoot(container)
 
 try {
   const [emulator, library] = await Promise.all([
-    EmulatorHost.create({ preloadCore: settingsStore.get().core }),
+    EmulatorHost.create({ preloadCore: CORE }),
     GameLibrary.open(),
   ])
   await migrateLegacyData(library)
@@ -35,12 +37,16 @@ try {
       controller.showNotice(message)
     },
   })
+  const rumble = new Rumble({ enabled: () => settingsStore.get().rumble })
   const controller = new PlayerController({
     emulator,
     sensors,
+    rumble,
     library,
-    core: () => settingsStore.get().core,
+    core: () => CORE,
   })
+  // Applies to every game loaded from now on.
+  controller.setFrameBlending(FRAME_BLENDING)
   const input = new GameInput(
     (mask) => {
       controller.setButtons(mask)

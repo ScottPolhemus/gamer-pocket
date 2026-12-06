@@ -11,7 +11,22 @@ describe('parseCartridgeHeader', () => {
       cartridgeType: 0x03,
       hasBattery: true,
       sensor: null,
+      rumble: false,
     })
+  })
+
+  it('detects rumble cartridges', () => {
+    const rom = makeTestRom()
+    for (const [type, hasBattery] of [
+      [0x1c, false],
+      [0x1d, false],
+      [0x1e, true],
+    ] as const) {
+      rom[0x147] = type
+      expect(parseCartridgeHeader(rom)).toMatchObject({ rumble: true, hasBattery })
+    }
+    rom[0x147] = 0x1b // MBC5 + RAM + BATTERY
+    expect(parseCartridgeHeader(rom)).toMatchObject({ rumble: false })
   })
 
   it('detects sensor cartridges', () => {
