@@ -20,8 +20,11 @@ const PATHS = {
   write: [
     // the back of the top curl
     'M16.8 4.01L16.64 4.1L16.5 4.32L16.36 4.79L16.29 5.25L16.27 6.16L16.39 7.31L2.63 8.7L2.5 7.35L2.54 6.47L2.65 5.92L2.77 5.62L2.92 5.44L3.03 5.39Z',
-    // the face of the sheet
-    'M19.05 20.61L18.93 20.58L18.81 20.48L18.58 20.09L18.43 19.65L18.25 18.75L18.09 15.65L18.03 10.71L17.88 6.84L17.76 5.88L17.6 5.17L17.39 4.6L17.09 4.13L16.86 4L3.03 5.39L3.21 5.42L3.39 5.58L3.68 6.11L3.92 6.9L4.05 7.64L4.23 10.94L4.29 15.69L4.46 19.94L4.54 20.51L4.71 21.19L4.87 21.59L5.1 21.92L5.28 22Z',
+    // the face of the sheet, drawn as an outline
+    {
+      outline:
+        'M19.05 20.61L18.93 20.58L18.81 20.48L18.58 20.09L18.43 19.65L18.25 18.75L18.09 15.65L18.03 10.71L17.88 6.84L17.76 5.88L17.6 5.17L17.39 4.6L17.09 4.13L16.86 4L3.03 5.39L3.21 5.42L3.39 5.58L3.68 6.11L3.92 6.9L4.05 7.64L4.23 10.94L4.29 15.69L4.46 19.94L4.54 20.51L4.71 21.19L4.87 21.59L5.1 21.92L5.28 22Z',
+    },
     // the underside of the bottom curl
     'M19.4 17.95L19.5 18.9L19.48 19.62L19.34 20.29L19.26 20.47L19.1 20.6L5.28 22L5.39 21.96L5.53 21.77L5.69 21.16L5.73 20.28L5.63 19.33Z',
     // a fountain pen: a large nib with sharp shoulders, slit and breather
@@ -38,17 +41,22 @@ const PATHS = {
   tilt: 'M16.48 2.52c3.27 1.55 5.61 4.72 5.97 8.48h1.5C23.44 4.84 18.29 0 12 0l-.66.03 3.81 3.81 1.33-1.32zm-6.25-.77c-.59-.59-1.54-.59-2.12 0L1.75 8.11c-.59.59-.59 1.54 0 2.12l12.02 12.02c.59.59 1.54.59 2.12 0l6.36-6.36c.59-.59.59-1.54 0-2.12L10.23 1.75zm4.6 19.44L2.81 9.17l6.36-6.36 12.02 12.02-6.36 6.36zm-7.31.29C4.25 19.94 1.91 16.76 1.55 13H.05C.56 19.16 5.71 24 12 24l.66-.03-3.81-3.81-1.33 1.32z',
   back: 'M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12z',
   add: 'M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z',
-} as const satisfies Record<string, string | readonly string[]>
+} as const satisfies Record<string, string | readonly Layer[]>
+
+/** One layer of a layered icon: a filled shape, or one drawn as an outline. */
+type Layer = string | { readonly outline: string }
 
 export type IconName = keyof typeof PATHS
 
 /**
  * Sized by the surrounding font size (1em square). An icon given as layers
  * is drawn bottom to top, each layer cutting a gap into those beneath it.
+ * An outlined layer is stroked just inside its edge, so the layers above it
+ * cover the stroke as they would the filled shape.
  */
 export function Icon({ name }: { name: IconName }) {
   const id = useId().replace(/[^\w-]/g, '')
-  const paths: string | readonly string[] = PATHS[name]
+  const paths: string | readonly Layer[] = PATHS[name]
   if (typeof paths === 'string') {
     return (
       <svg viewBox="0 0 24 24" width="1em" height="1em" fill="currentColor" aria-hidden="true">
@@ -56,41 +64,60 @@ export function Icon({ name }: { name: IconName }) {
       </svg>
     )
   }
+  const layers = paths.map((layer) =>
+    typeof layer === 'string' ? { d: layer, outline: false } : { d: layer.outline, outline: true },
+  )
+  const maskOf = (i: number) => (i < layers.length - 1 ? `url(#${id}-${String(i)})` : undefined)
   return (
     <svg viewBox="0 0 24 24" width="1em" height="1em" fill="currentColor" aria-hidden="true">
       <defs>
-        {paths.slice(0, -1).map((_, i) => (
-          <mask
-            key={i}
-            id={`${id}-${String(i)}`}
-            maskUnits="userSpaceOnUse"
-            x="0"
-            y="0"
-            width="24"
-            height="24"
-          >
-            <rect width="24" height="24" fill="#fff" />
-            {paths.slice(i + 1).map((d) => (
-              <path
-                key={d}
-                d={d}
-                fill="#000"
-                stroke="#000"
-                strokeWidth={1.6}
-                strokeLinejoin="round"
-              />
-            ))}
-          </mask>
-        ))}
+        {layers.map(({ d, outline }, i) => [
+          i < layers.length - 1 && (
+            <mask
+              key={`m${String(i)}`}
+              id={`${id}-${String(i)}`}
+              maskUnits="userSpaceOnUse"
+              x="0"
+              y="0"
+              width="24"
+              height="24"
+            >
+              <rect width="24" height="24" fill="#fff" />
+              {layers.slice(i + 1).map((above) => (
+                <path
+                  key={above.d}
+                  d={above.d}
+                  fill="#000"
+                  stroke="#000"
+                  strokeWidth={1.6}
+                  strokeLinejoin="round"
+                />
+              ))}
+            </mask>
+          ),
+          outline && (
+            <clipPath key={`c${String(i)}`} id={`${id}-c${String(i)}`}>
+              <path d={d} />
+            </clipPath>
+          ),
+        ])}
       </defs>
-      {paths.map((d, i) => (
-        <path
-          key={d}
-          d={d}
-          fillRule="evenodd"
-          mask={i < paths.length - 1 ? `url(#${id}-${String(i)})` : undefined}
-        />
-      ))}
+      {layers.map(({ d, outline }, i) =>
+        outline ? (
+          <g key={d} mask={maskOf(i)}>
+            <path
+              d={d}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={3.2}
+              strokeLinejoin="round"
+              clipPath={`url(#${id}-c${String(i)})`}
+            />
+          </g>
+        ) : (
+          <path key={d} d={d} fillRule="evenodd" mask={maskOf(i)} />
+        ),
+      )}
     </svg>
   )
 }
