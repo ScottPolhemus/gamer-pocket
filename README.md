@@ -9,7 +9,9 @@ battery saves and an automatic save state whenever you pause or leave the page.
 ## Features
 
 - Play `.gb` / `.gbc` ROMs; games stay in an on-device library
-- Tap the screen to pause; the game is saved and restored on your next visit
+- Tap the screen to pause; the game is saved and restored on your next visit.
+  It's also saved every 30 seconds while you play, and whenever you switch
+  away
 - Menus fill the Game Boy screen and scale with it: a game library, a pause
   menu with a large Resume button, and Settings, each scrolling within the
   screen when it doesn't fit. From the pause menu, Change Game opens the

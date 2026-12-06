@@ -97,6 +97,45 @@ test('restores the paused game after a reload', async ({ page }) => {
   await expectShade(page, SHADES.darkGray)
 })
 
+test('saves every 30 seconds while playing', async ({ page }) => {
+  await page.clock.install()
+  await page.reload()
+  await addTestRom(page)
+  await startGame(page)
+  const savedAt = () =>
+    page.evaluate(
+      () =>
+        new Promise<number | null>((resolve, reject) => {
+          const open = indexedDB.open('gamer-pocket-library')
+          open.onerror = () => {
+            reject(new Error('Could not open the library'))
+          }
+          open.onsuccess = () => {
+            const store = open.result.transaction('saveStates').objectStore('saveStates')
+            const all = store.getAll()
+            all.onsuccess = () => {
+              const [record] = all.result as { savedAt: number }[]
+              resolve(record?.savedAt ?? null)
+              open.result.close()
+            }
+          }
+        }),
+    )
+
+  expect(await savedAt()).toBeNull()
+  await page.clock.fastForward(29_000)
+  await page.waitForTimeout(200)
+  expect(await savedAt()).toBeNull()
+  await page.clock.fastForward(1_000)
+  await expect.poll(savedAt).not.toBeNull()
+  const first = await savedAt()
+
+  // And again, a full interval after that.
+  await page.clock.fastForward(30_000)
+  await expect.poll(savedAt).toBeGreaterThan(first ?? 0)
+  await expect(screen(page)).toHaveAttribute('data-status', 'running')
+})
+
 test('pausing finishes saving first, and leaving mid-save asks', async ({ page }) => {
   await addTestRom(page)
   await startGame(page)

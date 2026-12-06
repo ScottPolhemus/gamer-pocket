@@ -102,6 +102,8 @@ export interface PlayerControllerOptions {
 
 const LAST_GAME_KEY = 'gamer-pocket:last-game'
 const NOTICE_MS = 4000
+/** While a game runs, it's saved after this long without a save. */
+const AUTOSAVE_MS = 30_000
 
 const INITIAL_STATE: PlayerState = {
   status: 'idle',
@@ -157,6 +159,7 @@ export class PlayerController {
   /** The sensor currently fed to the emulator. */
   private activeSensor: CartridgeSensor | null = null
   private noticeTimer: ReturnType<typeof setTimeout> | undefined
+  private autosaveTimer: ReturnType<typeof setTimeout> | undefined
 
   constructor(options: PlayerControllerOptions) {
     this.emulator = options.emulator
@@ -487,6 +490,31 @@ export class PlayerController {
     if (game) this.storage.setItem(LAST_GAME_KEY, game.id)
     this.suspended = false
     this.setState({ status: 'running', lastPlayed: game })
+    this.scheduleAutosave()
+  }
+
+  /**
+   * Saves the running game every so often (AUTOSAVE_MS after its last
+   * save), so closing the page or a crash loses little. The pause, blur
+   * and hide saves cover most exits, but a browser doesn't wait for a save
+   * started as the page closes.
+   */
+  private scheduleAutosave(): void {
+    clearTimeout(this.autosaveTimer)
+    if (this.state.status !== 'running') return
+    this.autosaveTimer = setTimeout(() => {
+      // While hidden, the game is stopped (and was saved as it hid).
+      if (this.suspended) {
+        this.scheduleAutosave()
+        return
+      }
+      this.enqueue(async () => {
+        if (this.state.status === 'running' && !this.suspended) await this.saveSnapshot()
+      }).catch((error: unknown) => {
+        console.error('Autosave failed', error)
+        this.scheduleAutosave()
+      })
+    }, AUTOSAVE_MS)
   }
 
   /** Sensors run only while the game is on screen and running. */
@@ -523,6 +551,8 @@ export class PlayerController {
       await this.library.putSaveState({ gameId, coreId, state, screenshot, savedAt: Date.now() })
     })
     if (this.state.game?.id === gameId) this.setState({ hasSaveState: true })
+    // The next autosave is due a full interval after this save.
+    this.scheduleAutosave()
   }
 
   /**
