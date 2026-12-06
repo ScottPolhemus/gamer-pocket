@@ -20,9 +20,9 @@
  * - mGBA: kept for its Game Boy Advance core, should the app support GBA.
  */
 export const CORES = [
-  { id: 'sameboy', label: 'SameBoy', accessories: true, rumble: true, frameBlending: true },
-  { id: 'binjgb', label: 'binjgb', accessories: false, rumble: false, frameBlending: false },
-  { id: 'mgba', label: 'mGBA', accessories: false, rumble: true, frameBlending: false },
+  { id: 'sameboy', label: 'SameBoy', accessories: true, rumble: true },
+  { id: 'binjgb', label: 'binjgb', accessories: false, rumble: false },
+  { id: 'mgba', label: 'mGBA', accessories: false, rumble: true },
 ] as const
 export type CoreId = (typeof CORES)[number]['id']
 export const DEFAULT_CORE: CoreId = 'sameboy'
@@ -36,11 +36,6 @@ export const ACCESSORY_CORE: CoreId = 'sameboy'
 
 export function supportsAccessories(id: CoreId): boolean {
   return CORES.some((core) => core.id === id && core.accessories)
-}
-
-/** Whether the core can blend frames (see EmulatorCore.setFrameBlending). */
-export function supportsFrameBlending(id: CoreId): boolean {
-  return CORES.some((core) => core.id === id && core.frameBlending)
 }
 
 /** Whether the core drives the motor of rumble cartridges (MBC5 + RUMBLE). */

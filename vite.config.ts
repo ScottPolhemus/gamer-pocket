@@ -11,6 +11,11 @@ if (core && !isCoreId(core)) {
     `VITE_CORE must be one of ${CORES.map(({ id }) => id).join(', ')}; got "${core}".`,
   )
 }
+// Whether to blend frames (see src/config.ts).
+const frameBlending = process.env.VITE_FRAME_BLENDING
+if (frameBlending && frameBlending !== 'true' && frameBlending !== 'false') {
+  throw new Error(`VITE_FRAME_BLENDING must be true or false; got "${frameBlending}".`)
+}
 
 export default defineConfig({
   // Deploying under a sub-path (e.g. GitHub Pages): BASE_PATH=/gamer-pocket/ npm run build

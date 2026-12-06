@@ -1,4 +1,3 @@
-import { supportsFrameBlending } from '../../src/emulator/types.ts'
 import { makeTestRom } from '../fixtures/testRom.ts'
 import {
   addTestRom,
@@ -247,7 +246,7 @@ test('exports and imports battery saves', async ({ page }) => {
   await expectShade(page, SHADES.black)
 })
 
-test('settings change the theme and persist', async ({ page, core }) => {
+test('settings change the theme and persist', async ({ page }) => {
   const toggle = (name: string) => page.getByRole('switch', { name })
 
   await page.getByRole('button', { name: 'Settings' }).click()
@@ -255,12 +254,6 @@ test('settings change the theme and persist', async ({ page, core }) => {
   await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(0, 128, 128)')
   await expect(toggle('LCD grid')).not.toBeChecked()
   await toggle('LCD grid').check()
-  if (supportsFrameBlending(core)) {
-    await expect(toggle('Frame blending')).toBeChecked()
-    await toggle('Frame blending').uncheck()
-  } else {
-    await expect(toggle('Frame blending')).toHaveCount(0)
-  }
   const mute = page.getByRole('button', { name: 'Mute' })
   await mute.click()
   await expect(mute).toHaveAttribute('aria-pressed', 'true')
@@ -270,7 +263,6 @@ test('settings change the theme and persist', async ({ page, core }) => {
   await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(0, 128, 128)')
   await expect(mute).toHaveAttribute('aria-pressed', 'true')
   await page.getByRole('button', { name: 'Settings' }).click()
-  if (supportsFrameBlending(core)) await expect(toggle('Frame blending')).not.toBeChecked()
   await expect(toggle('LCD grid')).toBeChecked()
   await page.getByRole('button', { name: 'Back' }).click()
   await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute(

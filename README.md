@@ -218,6 +218,10 @@ any other value fails the build:
 VITE_CORE=binjgb npm run build
 ```
 
+Frame blending is on by default, on cores that support it (SameBoy). To
+build without it, set `VITE_FRAME_BLENDING=false` (`true` or `false`; any
+other value fails the build).
+
 Save states are tagged with the core's `id` (their format is
 core-specific), so a game saved under one build resumes on the core that
 saved it. Battery saves are portable between cores and other emulators.

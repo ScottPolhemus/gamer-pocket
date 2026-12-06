@@ -1,11 +1,9 @@
-import { CORE } from '../../config.ts'
-import { supportsFrameBlending } from '../../emulator/types.ts'
 import { settingsStore, THEME_COLORS, useSettings } from '../../settings/settings.ts'
 import styles from './Menu.module.css'
 import { MenuView, MuteButton, Toggle } from './MenuView.tsx'
 
 export function SettingsMenu({ onBack }: { onBack: () => void }) {
-  const { color, screenFilter, frameBlending, rumble } = useSettings()
+  const { color, screenFilter, rumble } = useSettings()
   const colorLabel = THEME_COLORS.find(({ value }) => value === color)?.label
 
   return (
@@ -39,16 +37,6 @@ export function SettingsMenu({ onBack }: { onBack: () => void }) {
           settingsStore.update({ screenFilter: on ? 'lcd' : 'none' })
         }}
       />
-      {supportsFrameBlending(CORE) && (
-        <Toggle
-          label="Frame blending"
-          checked={frameBlending}
-          onChange={(on) => {
-            settingsStore.update({ frameBlending: on })
-          }}
-          hint="Blends each frame with the one before, like a Game Boy's LCD, which smooths flickering sprites."
-        />
-      )}
       <Toggle
         label="Rumble"
         checked={rumble}

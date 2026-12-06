@@ -32,8 +32,6 @@ export type CameraSource = (typeof CAMERA_SOURCES)[number]['value']
 export interface Settings {
   color: ThemeColor
   screenFilter: ScreenFilter
-  /** Whether to blend frames, on cores that can (see EmulatorCore.setFrameBlending). */
-  frameBlending: boolean
   muted: boolean
   camera: CameraSource
   /** Rumble cartridges shake the gamepad (or the device). */
@@ -43,8 +41,6 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Settings = {
   color: 'rebeccapurple',
   screenFilter: 'lcd',
-  // SameBoy's own default.
-  frameBlending: true,
   muted: false,
   camera: 'user',
   rumble: true,
@@ -63,7 +59,6 @@ function parse(raw: string | null): Settings {
     if (SCREEN_FILTERS.some((f) => f.value === stored.screenFilter)) {
       settings.screenFilter = stored.screenFilter as ScreenFilter
     }
-    if (typeof stored.frameBlending === 'boolean') settings.frameBlending = stored.frameBlending
     if (typeof stored.muted === 'boolean') settings.muted = stored.muted
     if (typeof stored.rumble === 'boolean') settings.rumble = stored.rumble
     if (CAMERA_SOURCES.some((c) => c.value === stored.camera)) {

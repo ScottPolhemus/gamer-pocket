@@ -13,7 +13,7 @@ const VOLUME = 0.5
 
 export function App() {
   const { controller, input } = usePlayerServices()
-  const { color, muted, frameBlending } = useSettings()
+  const { color, muted } = useSettings()
 
   useThemeChrome(color)
   useEffect(() => controller.connectLifecycle(), [controller])
@@ -21,9 +21,6 @@ export function App() {
   useEffect(() => {
     controller.setVolume(muted ? 0 : VOLUME)
   }, [controller, muted])
-  useEffect(() => {
-    controller.setFrameBlending(frameBlending)
-  }, [controller, frameBlending])
 
   return (
     <main className={styles.player}>

@@ -2,7 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { registerSW } from 'virtual:pwa-register'
 
-import { CORE } from './config.ts'
+import { CORE, FRAME_BLENDING } from './config.ts'
 import { EmulatorHost } from './emulator/EmulatorHost.ts'
 import { GameInput } from './input/GameInput.ts'
 import { Rumble } from './input/Rumble.ts'
@@ -45,6 +45,8 @@ try {
     library,
     core: () => CORE,
   })
+  // Applies to every game loaded from now on.
+  controller.setFrameBlending(FRAME_BLENDING)
   const input = new GameInput(
     (mask) => {
       controller.setButtons(mask)
