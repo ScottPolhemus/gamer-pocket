@@ -14,25 +14,17 @@ const PATHS = {
   restart:
     'M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z',
   // Drawn for this app; filled even-odd, so inner shapes cut holes.
-  // A parchment sheet curved into a backwards S, curling back at the top
-  // and forward at the bottom, with a fountain pen writing on it. Projected from a 3D
-  // model; the undersides of the curls are drawn lighter.
+  // A parchment scroll with a fountain pen writing on it.
   write: [
-    // the underside of the top curl, curling back
-    {
-      d: 'M13.5 6.46L12.97 6.37L12.6 6.41L12.23 6.52L11.88 6.71L11.56 6.96L11.27 7.27L11.02 7.64L10.74 8.25L10.63 8.69L10.59 9.13L10.64 9.78L10.75 10.18L10.92 10.55L1.34 7.7L1.1 7.14L1 6.5L1.05 5.84L1.23 5.19L1.55 4.6L1.97 4.11L2.47 3.76L2.83 3.61L3.2 3.53L3.56 3.54L3.91 3.61Z',
-      opacity: 0.45,
-    },
-    // the face of the sheet
-    'M16.87 22.44L16.39 22.2L16.13 21.94L15.93 21.6L15.77 20.99L15.52 19.05L15.37 17.29L15.26 13.08L15.1 10.66L14.77 8.06L14.66 7.65L14.38 7.13L13.98 6.72L13.5 6.46L3.91 3.61L4.39 3.87L4.79 4.28L5.07 4.81L5.18 5.21L5.42 6.94L5.6 8.91L5.68 10.45L5.76 14.01L5.93 16.2L6.22 18.36L6.34 18.75L6.54 19.09L6.8 19.35L7.28 19.59Z',
-    // the underside of the bottom curl, curling forward
-    {
-      d: 'M18.73 19.26L18.9 19.63L19 20.25L18.97 20.69L18.77 21.32L18.55 21.7L18.11 22.15L17.77 22.35L17.23 22.47L16.87 22.44L7.28 19.59L7.64 19.63L8.18 19.5L8.68 19.17L9.08 18.67L9.27 18.27L9.41 17.62L9.36 16.98L9.14 16.42Z',
-      opacity: 0.45,
-    },
+    // the sheet
+    'M5 5.5C5.6 9.5 5.6 13.5 5 17.5h12c.6-4 .6-8 0-12z',
+    // its top roll, curled back
+    'M4.5 2.5h12.5a1.75 1.75 0 0 1 0 3.5H4.5a1.75 1.75 0 0 1 0-3.5zM4.5 3.55a.7.7 0 1 0 0 1.4a.7.7 0 1 0 0-1.4z',
+    // its bottom roll, curled forward
+    'M7 17h12.5a2 2 0 0 1 0 4H7a2 2 0 0 1 0-4zM19.5 18.2a.8.8 0 1 0 0 1.6a.8.8 0 1 0 0-1.6z',
     // a fountain pen: a large nib with sharp shoulders, slit and breather
     // hole, a waisted grip, trim band and a tapering barrel
-    'M11.5 13C12.85 11.71 14.52 11.63 15.63 10.86L16.15 9.62L14.88 8.35L13.64 8.88C12.88 9.98 12.79 11.65 11.5 13ZM11.76 12.6L13.85 10.51L13.99 10.65L11.9 12.74ZM14.2 10.3m-0.23 0.23a0.33 0.33 0 1 0 0.46 -0.46a0.33 0.33 0 1 0 -0.46 0.46ZM15.24 8.11C15.73 7.67 16.06 7.23 16.39 6.68L17.82 8.11C17.27 8.44 16.84 8.77 16.39 9.26ZM16.66 6.34L17.02 5.92L18.58 7.48L18.16 7.84ZM17.3 5.6C18.11 4.65 19.16 3.72 20.19 2.99C21.36 2.18 22.25 1.75 22.5 2C22.75 2.25 22.32 3.14 21.51 4.31C20.78 5.34 19.85 6.39 18.9 7.2Z',
+    'M10 14C11.48 12.6 13.62 12.81 14.88 12.04L15.31 10.55L13.45 8.69L11.96 9.12C11.19 10.38 11.4 12.52 10 14ZM10.26 13.54L12.54 11.26L12.74 11.46L10.46 13.74ZM12.94 11.06m-0.34 0.34a0.48 0.48 0 1 0 0.68 -0.68a0.48 0.48 0 1 0 -0.68 0.68ZM13.86 8.44C14.41 7.97 14.75 7.47 15.07 6.83L17.17 8.93C16.53 9.25 16.03 9.59 15.56 10.14ZM15.35 6.45L15.72 5.98L18.02 8.28L17.55 8.65ZM16.02 5.62C16.88 4.56 18.04 3.56 19.23 2.83C20.57 2.01 21.64 1.64 22 2C22.36 2.36 21.99 3.43 21.17 4.77C20.44 5.96 19.44 7.12 18.38 7.98Z',
   ],
   // A Game Boy cartridge: grip ridges, the embossed logo, the label
   // recess and the arrow below it.
@@ -44,10 +36,7 @@ const PATHS = {
   tilt: 'M16.48 2.52c3.27 1.55 5.61 4.72 5.97 8.48h1.5C23.44 4.84 18.29 0 12 0l-.66.03 3.81 3.81 1.33-1.32zm-6.25-.77c-.59-.59-1.54-.59-2.12 0L1.75 8.11c-.59.59-.59 1.54 0 2.12l12.02 12.02c.59.59 1.54.59 2.12 0l6.36-6.36c.59-.59.59-1.54 0-2.12L10.23 1.75zm4.6 19.44L2.81 9.17l6.36-6.36 12.02 12.02-6.36 6.36zm-7.31.29C4.25 19.94 1.91 16.76 1.55 13H.05C.56 19.16 5.71 24 12 24l.66-.03-3.81-3.81-1.33 1.32z',
   back: 'M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12z',
   add: 'M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z',
-} as const satisfies Record<string, string | readonly Layer[]>
-
-/** One layer of a layered icon, optionally drawn lighter for shading. */
-type Layer = string | { readonly d: string; readonly opacity: number }
+} as const satisfies Record<string, string | readonly string[]>
 
 export type IconName = keyof typeof PATHS
 
@@ -57,7 +46,7 @@ export type IconName = keyof typeof PATHS
  */
 export function Icon({ name }: { name: IconName }) {
   const id = useId().replace(/[^\w-]/g, '')
-  const paths: string | readonly Layer[] = PATHS[name]
+  const paths: string | readonly string[] = PATHS[name]
   if (typeof paths === 'string') {
     return (
       <svg viewBox="0 0 24 24" width="1em" height="1em" fill="currentColor" aria-hidden="true">
@@ -65,11 +54,10 @@ export function Icon({ name }: { name: IconName }) {
       </svg>
     )
   }
-  const layers = paths.map((layer) => (typeof layer === 'string' ? { d: layer } : layer))
   return (
     <svg viewBox="0 0 24 24" width="1em" height="1em" fill="currentColor" aria-hidden="true">
       <defs>
-        {layers.slice(0, -1).map((_, i) => (
+        {paths.slice(0, -1).map((_, i) => (
           <mask
             key={i}
             id={`${id}-${String(i)}`}
@@ -80,7 +68,7 @@ export function Icon({ name }: { name: IconName }) {
             height="24"
           >
             <rect width="24" height="24" fill="#fff" />
-            {layers.slice(i + 1).map(({ d }) => (
+            {paths.slice(i + 1).map((d) => (
               <path
                 key={d}
                 d={d}
@@ -93,13 +81,12 @@ export function Icon({ name }: { name: IconName }) {
           </mask>
         ))}
       </defs>
-      {layers.map((layer, i) => (
+      {paths.map((d, i) => (
         <path
-          key={layer.d}
-          d={layer.d}
+          key={d}
+          d={d}
           fillRule="evenodd"
-          opacity={'opacity' in layer ? layer.opacity : undefined}
-          mask={i < layers.length - 1 ? `url(#${id}-${String(i)})` : undefined}
+          mask={i < paths.length - 1 ? `url(#${id}-${String(i)})` : undefined}
         />
       ))}
     </svg>
