@@ -7,6 +7,7 @@
 import type { CoreId, EmulatorCore } from '../types.ts'
 import { SCREEN_HEIGHT, SCREEN_WIDTH } from '../types.ts'
 import type { FromWorker, ToWorker, WorkerEvent, WorkerMethods } from '../protocol.ts'
+import type { AudioStreamMessage } from '../audio/protocol.ts'
 import { createCore } from './cores.ts'
 import { FramePacer } from './FramePacer.ts'
 
@@ -112,7 +113,7 @@ function tick(time?: number): void {
   }
 
   const samples = core.takeAudio()
-  if (audioPort && samples.length) audioPort.postMessage(samples, [samples.buffer])
+  if (samples.length) sendAudio(samples)
 
   for (const strip of core.takePrints()) emit({ type: 'print', strip }, [strip.pixels.buffer])
   reportRumble(core.rumble())
@@ -131,7 +132,13 @@ function tick(time?: number): void {
   frameHandle = scheduleFrame(tick)
 }
 
+function sendAudio(message: AudioStreamMessage): void {
+  audioPort?.postMessage(message, typeof message === 'string' ? [] : [message.buffer])
+}
+
 function stopLoop(): void {
+  // What's buffered would otherwise play when emulation resumes.
+  if (running) sendAudio('clear')
   running = false
   if (frameHandle !== null) cancelFrame(frameHandle)
   frameHandle = null
