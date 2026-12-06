@@ -20,6 +20,11 @@
   @media (min-width: 636px) {
     order: 0;
   }
+
+  @media (max-height: 500px) and (min-width: 667px) {
+    grid-column: 1;
+    grid-row: 1 / -1;
+  }
 }
 
 .right {
@@ -31,6 +36,11 @@
 
   @media (max-height: 500px) and (max-width: 666px) and (min-width: 529px) {
     margin-right: 4px;
+  }
+
+  @media (max-height: 500px) and (min-width: 667px) {
+    grid-column: 3;
+    grid-row: 1 / -1;
   }
 }
 
@@ -48,11 +58,12 @@
     margin-bottom: 9px;
   }
 
-  /* Bottom right, inside the safe area with a small margin. */
+  /* In the A/B column, level with the top of the screen and centred over A/B. */
   @media (max-height: 500px) and (min-width: 667px) {
-    position: absolute;
-    right: calc(env(safe-area-inset-right) + 12px);
-    bottom: calc(env(safe-area-inset-bottom) + 12px);
+    grid-column: 3;
+    grid-row: 2;
+    align-self: start;
+    justify-self: center;
     width: auto;
     margin: 0;
   }

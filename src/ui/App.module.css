@@ -18,10 +18,14 @@
     align-content: space-between;
   }
 
-  /* Centre the screen in the whole viewport, not the safe area: Start/Select
-     sit in the corner (see Controls.module.css), leaving one row. */
+  /* Three columns: D-pad | screen | A/B. The screen sits in the middle row,
+     centred in the whole viewport (not the safe area), and Start/Select sit
+     in that row's top above A/B (see Controls.module.css). */
   @media (max-height: 500px) and (min-width: 667px) {
-    align-content: center;
+    display: grid;
+    grid-template-columns: auto auto auto;
+    grid-template-rows: 1fr auto 1fr;
+    justify-content: space-around;
     padding-top: 0;
     padding-bottom: 0;
   }
