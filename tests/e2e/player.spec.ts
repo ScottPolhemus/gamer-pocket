@@ -426,51 +426,6 @@ test('multi-touch presses several buttons at once', async ({ page, browserName, 
   await expect(page.locator('[data-pressed]')).toHaveCount(0)
 })
 
-test('touching a control ticks the device', async ({ page, browserName, isMobile }) => {
-  test.skip(browserName !== 'chromium' || !isMobile, 'Uses Chromium touch emulation')
-  await page.evaluate(() => {
-    const w = window as unknown as { ticks: unknown[] }
-    w.ticks = []
-    navigator.vibrate = (pattern) => {
-      w.ticks.push(pattern)
-      return true
-    }
-  })
-  const ticks = () => page.evaluate(() => (window as unknown as { ticks: unknown[] }).ticks)
-  await addTestRom(page)
-  await startGame(page)
-
-  const centre = async (button: string) => {
-    const box = await page.locator(`[data-button="${button}"]`).boundingBox()
-    if (!box) throw new Error(`${button} not visible`)
-    return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
-  }
-  const a = await centre('a')
-  const b = await centre('b')
-  const cdp = await page.context().newCDPSession(page)
-  const touch = (
-    type: 'touchStart' | 'touchMove' | 'touchEnd',
-    points: { x: number; y: number }[],
-  ) =>
-    cdp.send('Input.dispatchTouchEvent', {
-      type,
-      touchPoints: points.map((point, id) => ({ ...point, id })),
-    })
-
-  // A press ticks once, however long it's held...
-  await touch('touchStart', [a])
-  await expect(page.locator('[data-button="a"]')).toHaveAttribute('data-pressed', 'true')
-  await touch('touchMove', [{ x: a.x + 2, y: a.y }])
-  expect(await ticks()).toEqual([8])
-  // ...and sliding onto another button ticks again.
-  await touch('touchMove', [b])
-  await expect(page.locator('[data-button="b"]')).toHaveAttribute('data-pressed', 'true')
-  expect(await ticks()).toEqual([8, 8])
-  await touch('touchEnd', [])
-  await expect(page.locator('[data-pressed]')).toHaveCount(0)
-  expect(await ticks()).toEqual([8, 8])
-})
-
 test('touches on the controls are cancelled, so holding one shows no magnifier', async ({
   page,
   browserName,

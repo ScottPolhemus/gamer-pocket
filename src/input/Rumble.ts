@@ -26,8 +26,6 @@ export interface RumbleOptions {
  */
 const EFFECT_MS = 200
 const REFRESH_MS = 100
-/** A tap on the on-screen controls: just long enough to feel. */
-const TICK_MS = 8
 
 /**
  * Plays a rumble cartridge's motor on the player's gamepads, through the
@@ -65,17 +63,6 @@ export class Rumble implements RumbleDriver {
       this.timer = undefined
       this.stop()
     }
-  }
-
-  /**
-   * A very slight tick of the device's own motor, for a tap on the
-   * on-screen controls. Skipped while a rumble cartridge runs the motor, so
-   * it doesn't cut the rumble short.
-   */
-  tick(): void {
-    const nav = this.navigator
-    if (this.deviceVibrating || !nav?.vibrate || nav.userActivation?.hasBeenActive === false) return
-    nav.vibrate(TICK_MS)
   }
 
   private actuators(): RumbleActuator[] {

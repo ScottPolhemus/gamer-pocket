@@ -18,8 +18,7 @@ battery saves and an automatic save state whenever you pause or leave the page.
   library, whose Back button returns to the game you were playing
 - Battery saves persist automatically; import/export `.sav` files
 - Multi-touch on-screen controls (slide between buttons, press diagonals),
-  with a slight haptic tick on each press where the device can vibrate
-  (Android), plus mouse, keyboard and gamepads
+  mouse, keyboard and gamepads
 - 11 colour themes (also used for the home-screen icon), optional LCD grid
 - Frame blending (SameBoy, on by default): each frame is mixed with the
   last, as on a real Game Boy's slow LCD, so flickering sprites and
