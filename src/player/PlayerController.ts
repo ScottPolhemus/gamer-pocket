@@ -7,14 +7,25 @@ import {
 import type { EmulatorHost } from '../emulator/EmulatorHost.ts'
 import {
   ACCESSORY_CORE,
+  CORES,
   DEFAULT_CORE,
   isCoreId,
   supportsAccessories,
   type CoreId,
 } from '../emulator/types.ts'
+import { blobSha256, fetchBlob } from './atproto.ts'
 import { BUILT_IN_GAMES, type CatalogEntry } from './catalog.ts'
 import type { GameLibrary, PrintoutRecord } from './GameLibrary.ts'
 import { PrinterTray } from './PrinterTray.ts'
+import {
+  decodeSaveFile,
+  encodeSaveFile,
+  InvalidSaveError,
+  isSaveFile,
+  SAVE_FILE_EXTENSION,
+  type RomSource,
+  type SaveBundle,
+} from './saveFile.ts'
 
 /**
  * - idle: no game selected (start menu)
@@ -98,9 +109,16 @@ export interface PlayerControllerOptions {
    * them; games with sensor cartridges need a core with accessory support.
    */
   core?: () => CoreId
+  /** The cores this build can run (a web tile has only SameBoy). Defaults to all. */
+  cores?: readonly CoreId[]
+  /** Where a game's ROM can be downloaded, for continuing it elsewhere (web tiles). */
+  romSource?: (gameId: string) => RomSource | null
+  /** Downloads a ROM from where a save file says it's published. */
+  fetchRom?: (source: RomSource) => Promise<Uint8Array<ArrayBuffer>>
 }
 
-const LAST_GAME_KEY = 'gamer-pocket:last-game'
+/** Remembers the last game played (in the controller's storage). */
+export const LAST_GAME_KEY = 'gamer-pocket:last-game'
 const NOTICE_MS = 4000
 /** While a game runs, it's saved after this long without a save. */
 const AUTOSAVE_MS = 15_000
@@ -120,6 +138,7 @@ const INITIAL_STATE: PlayerState = {
 
 function errorMessage(error: unknown): string {
   if (error instanceof InvalidRomError) return "That file isn't a Game Boy ROM."
+  if (error instanceof InvalidSaveError) return error.message
   return error instanceof Error ? error.message : String(error)
 }
 
@@ -135,6 +154,9 @@ export class PlayerController {
   private readonly catalog: readonly CatalogEntry[]
   private readonly baseUrl: string
   private readonly core: () => CoreId
+  private readonly cores: readonly CoreId[]
+  private readonly romSource: (gameId: string) => RomSource | null
+  private readonly fetchRom: (source: RomSource) => Promise<Uint8Array<ArrayBuffer>>
   private readonly sensors: SensorDriver | null
   private readonly printer: PrinterTray
 
@@ -168,6 +190,9 @@ export class PlayerController {
     this.catalog = options.catalog ?? BUILT_IN_GAMES
     this.baseUrl = options.baseUrl ?? document.baseURI
     this.core = options.core ?? (() => DEFAULT_CORE)
+    this.cores = options.cores ?? CORES.map(({ id }) => id)
+    this.romSource = options.romSource ?? (() => null)
+    this.fetchRom = options.fetchRom ?? (({ did, cid }) => fetchBlob(did, cid))
     this.sensors = options.sensors ?? null
     this.printer = new PrinterTray({
       library: this.library,
@@ -244,16 +269,7 @@ export class PlayerController {
         this.setState({ status: 'idle', game: null, hasSaveState: false, hasSaveRam: false })
         return
       }
-
-      const option = this.state.games.find((g) => g.id === id) ?? { id, title: '…' }
-      this.setState({ status: 'loading', game: option, error: null })
-      this.setRom((await this.library.getRom(id)) ?? (await this.downloadCatalogGame(id)))
-      await this.refreshGames()
-      const [hasSaveState, saveRam] = await Promise.all([
-        this.library.hasSaveState(id),
-        this.library.getSaveRam(id),
-      ])
-      this.setState({ status: 'ready', hasSaveState, hasSaveRam: !!saveRam })
+      await this.loadGame(id)
     })
   }
 
@@ -298,10 +314,11 @@ export class PlayerController {
         this.readSaveRam(id),
       ])
       // A state can only be restored by the core that saved it.
-      const core = saved && isCoreId(saved.coreId) ? saved.coreId : this.newSessionCore()
+      const restorable = saved && this.canRestore(saved.coreId) ? saved : undefined
+      const core = restorable ? (restorable.coreId as CoreId) : this.newSessionCore()
       await this.printer.flush()
       try {
-        await this.emulator.load({ core, rom, saveRam, state: saved?.state })
+        await this.emulator.load({ core, rom, saveRam, state: restorable?.state })
       } catch (error) {
         // e.g. a state saved by an older, incompatible version of the core.
         await this.emulator.load({ core: this.newSessionCore(), rom, saveRam })
@@ -368,6 +385,90 @@ export class PlayerController {
       this.setState({ hasSaveRam: true })
     })
     await this.restart()
+  }
+
+  /**
+   * The selected game's full save (its battery save and saved state, in
+   * one file), for download or to continue the game elsewhere.
+   */
+  async exportSave(): Promise<{ data: Uint8Array<ArrayBuffer>; fileName: string } | null> {
+    return this.enqueue(async () => {
+      const game = this.state.game
+      if (!game) return null
+      const [saveRam, saved] = await Promise.all([
+        this.readSaveRam(game.id),
+        this.library.getSaveState(game.id),
+      ])
+      const bundle: SaveBundle = {
+        gameId: game.id,
+        title: game.title,
+        saveRam: saveRam ?? null,
+        state: saved
+          ? {
+              coreId: saved.coreId,
+              data: saved.state,
+              screenshot: new Uint8Array(await saved.screenshot.arrayBuffer()),
+              savedAt: saved.savedAt,
+            }
+          : null,
+        rom: this.romSource(game.id),
+      }
+      return { data: await encodeSaveFile(bundle), fileName: `${game.title}${SAVE_FILE_EXTENSION}` }
+    })
+  }
+
+  /**
+   * Replaces the selected game's save with a file: a full save (which
+   * resumes where it was saved) or a battery save (`.sav`, which restarts
+   * the game).
+   */
+  async importSaveFile(data: Uint8Array<ArrayBuffer>): Promise<void> {
+    if (!isSaveFile(data)) {
+      await this.importSaveRam(data)
+      return
+    }
+    const resumable = await this.action(async () => {
+      const bundle = await decodeSaveFile(data)
+      const { id, title } = this.requireGame()
+      if (bundle.gameId !== id) {
+        throw new InvalidSaveError(`That save is for ${bundle.title}, not ${title}.`)
+      }
+      return this.applySave(bundle)
+    })
+    if (resumable === false) await this.restart()
+  }
+
+  /**
+   * Opens a game where a web tile left off (see handoff.ts): adds its ROM
+   * to the library (downloading it from where the tile was published) and
+   * its save, then shows its pause screen. `confirmReplace` is asked
+   * before replacing a save the game already has here.
+   */
+  continueFrom(
+    data: Uint8Array<ArrayBuffer>,
+    confirmReplace: (title: string) => boolean,
+  ): Promise<void> {
+    return this.action(async () => {
+      const bundle = await decodeSaveFile(data)
+      const { gameId, title } = bundle
+      const [hasSaveState, saveRam] = await Promise.all([
+        this.library.hasSaveState(gameId),
+        this.library.getSaveRam(gameId),
+      ])
+      const replaces = (hasSaveState || !!saveRam) && (!!bundle.state || !!bundle.saveRam)
+      if (replaces && !confirmReplace(title)) return
+
+      await this.closeSession()
+      this.setRom(null)
+      this.setState({ status: 'loading', game: { id: gameId, title }, error: null })
+      if (!(await this.library.getRom(gameId))) await this.obtainRom(bundle)
+      await this.refreshGames()
+      if (await this.applySave(bundle)) {
+        this.showNotice(`Continuing ${title} where you left off`)
+      } else {
+        await this.loadGame(gameId)
+      }
+    })
   }
 
   dismissError(): void {
@@ -481,6 +582,78 @@ export class PlayerController {
         return undefined
       }
     })
+  }
+
+  /** Whether this build can restore a state saved by `coreId`. */
+  private canRestore(coreId: string): boolean {
+    return isCoreId(coreId) && this.cores.includes(coreId)
+  }
+
+  /** Selects a game (downloading built-in games), ready to start. */
+  private async loadGame(id: string): Promise<void> {
+    const option = this.state.games.find((g) => g.id === id) ?? { id, title: '…' }
+    this.setState({ status: 'loading', game: option, error: null })
+    this.setRom((await this.library.getRom(id)) ?? (await this.downloadCatalogGame(id)))
+    await this.refreshGames()
+    const [hasSaveState, saveRam] = await Promise.all([
+      this.library.hasSaveState(id),
+      this.library.getSaveRam(id),
+    ])
+    this.setState({ status: 'ready', hasSaveState, hasSaveRam: !!saveRam })
+  }
+
+  /**
+   * Stores a full save as the game's own, replacing what it had. If the
+   * save has a state this build can restore, the game's pause screen shows
+   * it and true is returned; otherwise only the battery save is kept.
+   */
+  private async applySave(bundle: SaveBundle): Promise<boolean> {
+    const id = bundle.gameId
+    // Nothing to replace the game's own save with (e.g. a tile never played).
+    if (!bundle.saveRam && !bundle.state) return false
+    await this.closeSession()
+    await this.saveRamWrites
+    if (bundle.saveRam) await this.library.putSaveRam(id, bundle.saveRam)
+    const { state } = bundle
+    if (state && this.canRestore(state.coreId)) {
+      await this.library.putSaveState({
+        gameId: id,
+        coreId: state.coreId,
+        state: state.data,
+        screenshot: new Blob([state.screenshot], { type: 'image/png' }),
+        savedAt: state.savedAt,
+      })
+      if (await this.restoreSaved(id)) return true
+    }
+    // An older state would restore over the imported battery save.
+    await this.library.deleteSaveState(id)
+    if (state) this.showNotice('The saved game needs another emulator; its battery save was kept.')
+    if (this.state.game?.id === id) {
+      this.setState({ hasSaveState: false, hasSaveRam: !!bundle.saveRam || this.state.hasSaveRam })
+    }
+    return false
+  }
+
+  /** Adds a save file's game to the library: built in, or downloaded from where it's published. */
+  private async obtainRom(bundle: SaveBundle): Promise<void> {
+    if (this.catalog.some((g) => g.id === bundle.gameId)) {
+      await this.downloadCatalogGame(bundle.gameId)
+      return
+    }
+    const source = bundle.rom
+    if (!source || blobSha256(source.cid) !== bundle.gameId) {
+      throw new Error(`Add ${bundle.title}'s ROM file to the library, then import the save.`)
+    }
+    let rom: Uint8Array<ArrayBuffer>
+    try {
+      rom = await this.fetchRom(source)
+    } catch (error) {
+      throw new Error(`Couldn't download ${bundle.title} (${errorMessage(error)}).`, {
+        cause: error,
+      })
+    }
+    if ((await sha256Hex(rom)) !== bundle.gameId) throw new Error('Download was corrupted')
+    await this.library.addRom(rom, null, bundle.title)
   }
 
   private async play(): Promise<void> {
@@ -653,7 +826,7 @@ export class PlayerController {
     if (!response.ok) throw new Error(`Download failed (${response.status})`)
     const rom = new Uint8Array(await response.arrayBuffer())
     if ((await sha256Hex(rom)) !== entry.id) throw new Error('Download was corrupted')
-    await this.library.addRom(rom, entry.title)
+    await this.library.addRom(rom, null, entry.title)
     return rom
   }
 

@@ -86,8 +86,15 @@ export class GameLibrary {
     return this.db.get('games', id)
   }
 
-  /** Validates and stores a ROM; adding the same ROM twice is a no-op. */
-  async addRom(rom: Uint8Array<ArrayBuffer>, fileName: string | null = null): Promise<GameRecord> {
+  /**
+   * Validates and stores a ROM; adding the same ROM twice is a no-op. It's
+   * named `title`, else by its header, else by its file name.
+   */
+  async addRom(
+    rom: Uint8Array<ArrayBuffer>,
+    fileName: string | null = null,
+    title?: string,
+  ): Promise<GameRecord> {
     const info = parseCartridgeHeader(rom)
     const id = await sha256Hex(rom)
     const existing = await this.getGame(id)
@@ -95,7 +102,7 @@ export class GameLibrary {
 
     const record: GameRecord = {
       id,
-      title: info.title || fileName?.replace(/\.[^.]+$/, '') || 'Untitled',
+      title: title || info.title || fileName?.replace(/\.[^.]+$/, '') || 'Untitled',
       fileName,
       cgb: info.cgb,
       hasBattery: info.hasBattery,
@@ -129,6 +136,10 @@ export class GameLibrary {
 
   async putSaveState(record: SaveStateRecord): Promise<void> {
     await this.db.put('saveStates', record)
+  }
+
+  async deleteSaveState(gameId: string): Promise<void> {
+    await this.db.delete('saveStates', gameId)
   }
 
   async hasSaveState(gameId: string): Promise<boolean> {

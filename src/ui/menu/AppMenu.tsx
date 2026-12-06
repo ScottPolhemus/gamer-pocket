@@ -42,7 +42,17 @@ export function AppMenu() {
       {page === 'home' &&
         (status === 'paused' ? <PauseMenu onNavigate={open} /> : <LibraryMenu onNavigate={open} />)}
       {page === 'settings' && <SettingsMenu onBack={back} />}
-      {page === 'save' && <SaveMenu onBack={back} onNavigate={open} />}
+      {page === 'save' && (
+        <SaveMenu
+          onBack={back}
+          onSettings={() => {
+            open('settings')
+          }}
+          onImported={() => {
+            open('home')
+          }}
+        />
+      )}
       {page === 'printouts' && <PrintoutsMenu onBack={back} />}
     </div>
   )

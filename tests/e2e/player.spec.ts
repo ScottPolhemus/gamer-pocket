@@ -6,6 +6,7 @@ import {
   expectShade,
   openApp,
   pressKey,
+  readDownload,
   resume,
   screen,
   SHADES,
@@ -217,21 +218,18 @@ test('exports and imports battery saves', async ({ page }) => {
   await expectShade(page, SHADES.darkGray)
   await tapScreen(page)
   await page.getByRole('button', { name: 'Manage Save' }).click()
-  await expect(page.getByText('GPTEST.sav')).toBeVisible()
+  await expect(page.getByText('Save data')).toBeVisible()
 
   // Settings opened from here goes back here.
   await page.getByRole('button', { name: 'Settings' }).click()
   await page.getByRole('button', { name: 'Back' }).click()
-  await expect(page.getByText('GPTEST.sav')).toBeVisible()
+  await expect(page.getByText('Save data')).toBeVisible()
 
   const downloadPromise = page.waitForEvent('download')
-  await page.getByRole('button', { name: 'Export Save File' }).click()
+  await page.getByRole('button', { name: 'Export Battery Save (.sav)' }).click()
   const download = await downloadPromise
   expect(download.suggestedFilename()).toBe('GPTEST.sav')
-  const stream = await download.createReadStream()
-  const chunks: Buffer[] = []
-  for await (const chunk of stream) chunks.push(chunk as Buffer)
-  const save = Buffer.concat(chunks)
+  const save = await readDownload(download)
   expect(save).toHaveLength(8192)
   expect(save[0]).toBe(0b10) // B
 
@@ -245,6 +243,40 @@ test('exports and imports battery saves', async ({ page }) => {
   })
   await expect(screen(page)).toHaveAttribute('data-status', 'running')
   await expectShade(page, SHADES.black)
+})
+
+test('exports and imports full saves, which resume where they were saved', async ({ page }) => {
+  await addTestRom(page)
+  await startGame(page)
+  await pressKey(page, 'KeyZ')
+  await expectShade(page, SHADES.darkGray)
+  await tapScreen(page)
+  await page.getByRole('button', { name: 'Manage Save' }).click()
+
+  const downloadPromise = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Export Save File' }).click()
+  const download = await downloadPromise
+  expect(download.suggestedFilename()).toBe('GPTEST.gpsave')
+  const file = await readDownload(download)
+  expect(file.subarray(0, 6).toString()).toBe('GPSAVE')
+
+  // Play on (A: light grey), then go back to the exported save.
+  await page.getByRole('button', { name: 'Back' }).click()
+  await resume(page)
+  await pressKey(page, 'KeyX')
+  await expectShade(page, SHADES.lightGray)
+  await tapScreen(page)
+  await page.getByRole('button', { name: 'Manage Save' }).click()
+  page.once('dialog', (dialog) => void dialog.accept())
+  await page.getByLabel('Import Save File').setInputFiles({
+    name: 'GPTEST.gpsave',
+    mimeType: 'application/octet-stream',
+    buffer: file,
+  })
+  // The imported game is paused where it was saved.
+  await expect(screen(page)).toHaveAttribute('data-status', 'paused')
+  await resume(page)
+  await expectShade(page, SHADES.darkGray)
 })
 
 test('settings change the theme and persist', async ({ page }) => {

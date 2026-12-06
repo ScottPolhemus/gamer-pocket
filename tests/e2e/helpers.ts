@@ -1,4 +1,4 @@
-import { test as base, expect, type Page } from '@playwright/test'
+import { test as base, expect, type Download, type FrameLocator, type Page } from '@playwright/test'
 
 import { DEFAULT_CORE, type CoreId } from '../../src/emulator/types.ts'
 import { makeTestRom } from '../fixtures/testRom.ts'
@@ -44,26 +44,29 @@ export async function startGame(page: Page): Promise<void> {
   await expectShade(page, SHADES.white)
 }
 
-export function screen(page: Page) {
-  return page.getByTestId('screen')
+/** Where the player is: the page, or a web tile's frame. */
+export type PlayerRoot = Page | FrameLocator
+
+export function screen(root: PlayerRoot) {
+  return root.getByTestId('screen')
 }
 
 /** Taps the screen bezel, away from any menu buttons (pauses a running game). */
-export async function tapScreen(page: Page): Promise<void> {
-  const box = await screen(page).boundingBox()
+export async function tapScreen(page: Page, root: PlayerRoot = page): Promise<void> {
+  const box = await screen(root).boundingBox()
   if (!box) throw new Error('Screen not visible')
   await page.mouse.click(box.x + box.width / 2, box.y + box.height - 8)
 }
 
 /** Resumes from the pause menu. */
-export async function resume(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Resume', exact: true }).click()
-  await expect(screen(page)).toHaveAttribute('data-status', 'running')
+export async function resume(root: PlayerRoot): Promise<void> {
+  await root.getByRole('button', { name: 'Resume', exact: true }).click()
+  await expect(screen(root)).toHaveAttribute('data-status', 'running')
 }
 
 /** Grey level at the centre of the emulator screen (rendered by the worker). */
-export async function screenShade(page: Page): Promise<number> {
-  const canvas = screen(page).locator('canvas')
+export async function screenShade(page: Page, root: PlayerRoot = page): Promise<number> {
+  const canvas = screen(root).locator('canvas')
   const png = await canvas.screenshot({ animations: 'disabled' })
   return page.evaluate(async (base64) => {
     const blob = await (await fetch(`data:image/png;base64,${base64}`)).blob()
@@ -81,9 +84,13 @@ export async function screenShade(page: Page): Promise<number> {
  * Waits for the screen to show a shade. Cores differ slightly (mGBA's palette
  * is RGB555, so its greys are 173 and 82), hence the tolerance.
  */
-export async function expectShade(page: Page, shade: number): Promise<void> {
+export async function expectShade(
+  page: Page,
+  shade: number,
+  root: PlayerRoot = page,
+): Promise<void> {
   await expect
-    .poll(async () => Math.abs((await screenShade(page)) - shade), { timeout: 5000 })
+    .poll(async () => Math.abs((await screenShade(page, root)) - shade), { timeout: 5000 })
     .toBeLessThanOrEqual(4)
 }
 
@@ -92,4 +99,11 @@ export async function pressKey(page: Page, key: string): Promise<void> {
   await page.keyboard.down(key)
   await page.waitForTimeout(150)
   await page.keyboard.up(key)
+}
+
+/** A downloaded file's contents. */
+export async function readDownload(download: Download): Promise<Buffer> {
+  const chunks: Buffer[] = []
+  for await (const chunk of await download.createReadStream()) chunks.push(chunk as Buffer)
+  return Buffer.concat(chunks)
 }

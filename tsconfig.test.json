@@ -6,5 +6,5 @@
     "jsx": "react-jsx",
     "types": ["vite/client", "node"]
   },
-  "include": ["tests/unit", "tests/fixtures"]
+  "include": ["tests/unit", "tests/fixtures", "src/globals.d.ts"]
 }

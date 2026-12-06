@@ -7,6 +7,7 @@ import { EmulatorHost } from './emulator/EmulatorHost.ts'
 import { GameInput } from './input/GameInput.ts'
 import { Rumble } from './input/Rumble.ts'
 import { GameLibrary } from './player/GameLibrary.ts'
+import { takeHandoff } from './player/handoff.ts'
 import { migrateLegacyData } from './player/legacyMigration.ts'
 import { PlayerController } from './player/PlayerController.ts'
 import { Sensors } from './sensors/Sensors.ts'
@@ -66,6 +67,24 @@ try {
       </PlayerContext>
     </StrictMode>,
   )
+
+  // Opened from a web tile's "Continue in Gamer Pocket" (see handoff.ts),
+  // now or once open.
+  const continueFromLink = () => {
+    let handoff: Uint8Array<ArrayBuffer> | null
+    try {
+      handoff = takeHandoff()
+    } catch (error) {
+      controller.showNotice(error instanceof Error ? error.message : String(error))
+      return
+    }
+    if (!handoff) return
+    void controller.continueFrom(handoff, (title) =>
+      window.confirm(`Replace your saved game of ${title} with the one you were just playing?`),
+    )
+  }
+  continueFromLink()
+  window.addEventListener('hashchange', continueFromLink)
 } catch (error) {
   console.error(error)
   root.render(

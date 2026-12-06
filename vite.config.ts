@@ -20,6 +20,8 @@ if (frameBlending && frameBlending !== 'true' && frameBlending !== 'false') {
 export default defineConfig({
   // Deploying under a sub-path (e.g. GitHub Pages): BASE_PATH=/gamer-pocket/ npm run build
   base: process.env.BASE_PATH ?? '/',
+  // The app isn't a web tile (see src/config.ts and scripts/tile.ts).
+  define: { __TILE__: 'null' },
   plugins: [
     react(),
     VitePWA({

@@ -16,7 +16,12 @@ battery saves and an automatic save state whenever you pause or leave the page.
   menu with a large Resume button, and Settings, each scrolling within the
   screen when it doesn't fit. From the pause menu, Change Game opens the
   library, whose Back button returns to the game you were playing
-- Battery saves persist automatically; import/export `.sav` files
+- Battery saves persist automatically; import/export `.sav` files, or full
+  `.gpsave` files (the battery save and the paused game, which resume right
+  where they were saved, in the app or a web tile)
+- Each game can also be published as a [web tile](#web-tiles) on the AT
+  Protocol, with its ROM built in; players can continue in the app where
+  they left off
 - Multi-touch on-screen controls (slide between buttons, press diagonals),
   mouse, keyboard and gamepads
 - 11 colour themes (also used for the home-screen icon), optional LCD grid
@@ -129,6 +134,9 @@ npm run format       # Prettier
 npm test             # unit tests (Vitest)
 npm run test:e2e     # end-to-end tests (Playwright; builds and serves the app)
 npm run bench        # emulator core benchmarks (see bench/README.md)
+npm run tile:build -- tiles/my-game/tile.json    # build a web tile (see Web tiles)
+npm run tile:preview -- tiles/my-game/tile.json  # build it and try it in a local tile host
+npm run tile:publish -- tiles/my-game/tile.json  # build it and publish it with atile
 ```
 
 ### Deployment
@@ -261,30 +269,124 @@ IndexedDB database `gamer-pocket-library`:
 
 Games are keyed by the SHA-256 of their ROM: a content address that is
 identical across devices and deployments. Settings live in localStorage.
+Web tiles use a database of their own (`gamer-pocket-tile-<id>`) and keep
+their settings in memory.
 
 On first run, ROMs and battery saves from the previous version of the app (the
 Gameboy-Online prototype) are imported automatically. Its freeze states belong
 to a different emulator and can't be carried over.
 
-## Embedding (planned)
+## Web tiles
 
-The goal is to publish embeddable web tiles (e.g. on the AT Protocol) that
-run the emulator with a built-in public-domain ROM. The current design keeps
-that path open:
+A game can be published as a [web tile](https://webtil.es): a small,
+self-contained web app stored in an AT Protocol account (like a Bluesky
+account) and shown by apps that support tiles. One tile plays one game:
+its ROM, the player (with SameBoy, whatever core the app is built with)
+and settings chosen by the publisher. **Only publish ROMs you're free to
+share** (public domain or openly licensed homebrew); publishing a tile
+republishes its ROM.
 
-- **No cross-origin isolation needed.** Audio uses MessagePorts rather than
-  `SharedArrayBuffer`, so the player works inside third-party iframes without
-  COOP/COEP headers.
-- **Framework-agnostic core.** `EmulatorHost` and `PlayerController` don't
-  depend on React; a minimal embed entry point can reuse them directly.
-- **Content-addressed ROMs.** SHA-256 game ids line up with content-addressed
-  blobs (AT Protocol blob CIDs use SHA-256), and catalog downloads are
-  verified against them.
-- **Built-in games.** `src/player/catalog.ts` lists ROMs that ship with a
-  deployment (downloaded on first play, hash-verified). It's empty for now:
-  only add ROMs you have the right to distribute.
-- **Isolated storage.** `GameLibrary.open(name)` takes a database name, so an
-  embed can keep its saves separate.
+### A tile's config
+
+Each tile has a config file, e.g. `tiles/my-game/tile.json` next to its ROM:
+
+```json
+{
+  "name": "My Game",
+  "description": "A short description for the tile's card (up to 300 characters).",
+  "rom": "my-game.gb",
+  "license": "Public domain (CC0 1.0)",
+  "publisher": "did:plc:…",
+  "settings": { "color": "teal", "screenFilter": "lcd", "rumble": true },
+  "frameBlending": true,
+  "banner": { "seconds": 6, "press": [{ "at": 3, "buttons": ["start"] }] }
+}
+```
+
+- `name`, `description`, `rom`, `license` and `publisher` are required.
+  `publisher` is the account the tile is published to, as a DID or a handle
+  (a handle is looked up when the tile is built). The app downloads the ROM
+  from that account when a player continues there.
+- `settings` are the tile's settings, fixed for its players: `color` (one of
+  the 11 theme colours, e.g. `rebeccapurple`, `teal`, `black`),
+  `screenFilter` (`lcd` or `none`), `rumble`, `muted` and `camera` (`user`,
+  `environment` or `off`). Unset ones take the app's defaults.
+- `frameBlending` (default `true`).
+- `banner` is the card's 16:9 image: a `.png` or `.jpg` file, or (the
+  default) a picture of the game's screen after `seconds` of play, in a
+  Game Boy of the tile's colour; `press` holds buttons for a moment at given
+  times, e.g. Start at the title screen.
+- `appUrl` is the app that "Continue in Gamer Pocket" opens (default
+  `https://gamer-pocket.polhem.us/`), and `sizing` the size the tile asks
+  for, in CSS pixels (default 400×680, at least 320×600; see the
+  [manifest's `sizing`](https://dasl.ing/tiles.html)).
+
+`npm run tile:build -- tiles/my-game/tile.json` builds it into
+`dist-tiles/my-game/`, checking the config first: the player's page and
+assets, the ROM, `icon.png`, the banner, `credits.txt` and the
+`manifest.json` that `atile` publishes it with. `npm run tile:preview -- …`
+also serves it in a local stand-in for a tile host: in a sandboxed iframe
+on another origin, with the headers the tiles spec gives tiles.
+
+### Publishing
+
+Tiles are published with [`atile`](https://www.npmjs.com/package/@dasl/atile)
+(fetched with `npx`). Sign in once with an
+[app password](https://bsky.app/settings/app-passwords):
+
+```sh
+npx @dasl/atile login my-handle.example.com
+npm run tile:publish -- tiles/my-game/tile.json
+```
+
+`atile` lists the files and asks before uploading them (as blobs in the
+account, readable by anyone), then prints the tile's address,
+`at://did:…/ing.dasl.masl/<rkey>`; it's shown at
+`https://appmosphe.re/@<handle>/<rkey>`. Publishing the same tile again
+updates it (`atile publish -s`).
+
+### In the tile
+
+The tile is the app's player with fewer menus: Play or Resume, Restart,
+Manage Save, Printouts and the camera switch where the game has them, and
+**Continue in App**. Settings can't be changed in the tile: its Settings
+page shows them and suggests continuing in the app, where players choose
+their own. SameBoy's accessories work as in the app, as far as a tile's
+host allows: hosts usually refuse the camera (the Game Boy Camera then sees
+noise) and motion sensors (the mouse or a gamepad's right stick tilt
+instead).
+
+Tiles start with empty storage each time they're opened, so a game's
+progress lasts only while its tile is open. Manage Save exports it as a
+full save file, which the tile, or the app, can import later, and imports
+`.sav` battery saves.
+
+### Continuing in the app
+
+**Continue in App** opens the app with the game's full save in the link
+(after `#continue=`; the fragment never reaches the server). The app adds
+the game to the library, downloading its ROM from the publisher's account
+(`com.atproto.sync.getBlob`; the blob's CID is the ROM's SHA-256, which is
+also the game's id here, so the download is checked against it), then
+shows the game paused where it was left. If the library already has a save
+for the game, the app asks before replacing it. The link holds the
+compressed save: 13 KB for the test ROM, more for games using more of
+their RAM. Being on SameBoy in both places, the saved game itself carries
+over, not just the battery save.
+
+### How it fits together
+
+- `src/tile/` is the tile's entry point and menus; `src/config.ts` reads
+  the tile's config (`TILE`), which the build defines as `__TILE__` (null
+  in the app).
+- `scripts/tile.ts` builds (with Vite, leaving out the other cores),
+  previews (`scripts/tile/host.ts`) and publishes tiles.
+- `src/player/saveFile.ts` is the full save format and
+  `src/player/handoff.ts` the link; `src/player/atproto.ts` resolves the
+  publisher's data server and downloads the ROM.
+- **No cross-origin isolation needed.** Audio uses MessagePorts rather
+  than `SharedArrayBuffer`, so the player works in a tile's sandboxed
+  iframe without COOP/COEP headers.
 
 ## Known limitations
 

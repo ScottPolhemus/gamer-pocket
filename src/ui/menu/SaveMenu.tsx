@@ -1,60 +1,73 @@
+import type { ReactNode } from 'react'
+
+import { SAVE_FILE_EXTENSION } from '../../player/saveFile.ts'
 import { usePlayerServices, usePlayerState } from '../PlayerContext.ts'
+import { download } from './download.ts'
 import { FileButton } from './FileButton.tsx'
 import styles from './Menu.module.css'
-import type { MenuPage } from './AppMenu.tsx'
 import { IconButton, MenuView, MuteButton } from './MenuView.tsx'
 
-function download(data: Uint8Array<ArrayBuffer>, fileName: string): void {
-  const url = URL.createObjectURL(new Blob([data], { type: 'application/octet-stream' }))
-  const anchor = document.createElement('a')
-  anchor.href = url
-  anchor.download = fileName
-  anchor.click()
-  setTimeout(() => {
-    URL.revokeObjectURL(url)
-  }, 0)
-}
-
+/**
+ * The selected game's save: a full save file (the battery save and the
+ * saved game, to carry on elsewhere: the app or a web tile) or just the
+ * battery save (`.sav`, which other emulators read).
+ */
 export function SaveMenu({
   onBack,
-  onNavigate,
+  onSettings,
+  onImported,
+  note,
 }: {
   onBack: () => void
-  onNavigate: (page: MenuPage) => void
+  onSettings: () => void
+  /** After a save is imported (the game is paused or playing it). */
+  onImported: () => void
+  /** Shown above the buttons. */
+  note?: ReactNode
 }) {
   const { controller } = usePlayerServices()
-  const { game, hasSaveRam } = usePlayerState()
+  const { game, hasSaveRam, hasSaveState } = usePlayerState()
   if (!game) return null
 
   return (
     <MenuView
-      title={`${game.title}.sav`}
-      subtitle="Battery save"
+      title={game.title}
+      subtitle="Save data"
       onBack={onBack}
       actions={
         <>
-          <IconButton
-            icon="settings"
-            label="Settings"
-            onClick={() => {
-              onNavigate('settings')
-            }}
-          />
+          <IconButton icon="settings" label="Settings" onClick={onSettings} />
           <MuteButton />
         </>
       }
     >
       <p className={styles.hint}>
-        Back up the game's battery save, or replace it with one from another device or emulator.
+        {note ??
+          'Back up the game, or carry on from a save made on another device, a web tile or another emulator.'}
       </p>
       <FileButton
         label="Import Save File"
-        accept=".sav"
+        accept={`${SAVE_FILE_EXTENSION},.sav`}
         onFile={(file) => {
-          if (!window.confirm('Replace current save file?')) return
-          void file.arrayBuffer().then((buffer) => controller.importSaveRam(new Uint8Array(buffer)))
+          if (!window.confirm('Replace current save?')) return
+          void file
+            .arrayBuffer()
+            .then((buffer) => controller.importSaveFile(new Uint8Array(buffer)))
+            .then(onImported)
         }}
       />
+      <button
+        type="button"
+        className={styles.secondary}
+        disabled={!hasSaveRam && !hasSaveState}
+        onClick={() => {
+          void controller.exportSave().then((save) => {
+            if (save) download(save.data, save.fileName)
+          })
+        }}
+      >
+        Export Save File
+      </button>
       <button
         type="button"
         className={styles.secondary}
@@ -65,7 +78,7 @@ export function SaveMenu({
           })
         }}
       >
-        Export Save File
+        Export Battery Save (.sav)
       </button>
     </MenuView>
   )

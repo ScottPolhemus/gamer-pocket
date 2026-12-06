@@ -10,6 +10,7 @@ export default defineConfig([
   globalIgnores([
     'dist',
     'dist-e2e',
+    'dist-tiles',
     'dev-dist',
     'coverage',
     'playwright-report',
