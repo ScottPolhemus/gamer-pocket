@@ -29,11 +29,21 @@ export const CAMERA_SOURCES = [
 ] as const
 export type CameraSource = (typeof CAMERA_SOURCES)[number]['value']
 
+/** Scales tilt cartridges' accelerometer reading (1 = like the real cartridge). */
+export const TILT_SENSITIVITIES = [
+  { label: 'Low', value: 0.75 },
+  { label: 'Normal', value: 1 },
+  { label: 'High', value: 1.5 },
+  { label: 'Max', value: 2 },
+] as const
+export type TiltSensitivity = (typeof TILT_SENSITIVITIES)[number]['value']
+
 export interface Settings {
   color: ThemeColor
   screenFilter: ScreenFilter
   muted: boolean
   camera: CameraSource
+  tiltSensitivity: TiltSensitivity
   /** Rumble cartridges shake the gamepad (or the device). */
   rumble: boolean
 }
@@ -43,6 +53,7 @@ export const DEFAULT_SETTINGS: Settings = {
   screenFilter: 'lcd',
   muted: false,
   camera: 'user',
+  tiltSensitivity: 1,
   rumble: true,
 }
 
@@ -63,6 +74,9 @@ function parse(raw: string | null): Settings {
     if (typeof stored.rumble === 'boolean') settings.rumble = stored.rumble
     if (CAMERA_SOURCES.some((c) => c.value === stored.camera)) {
       settings.camera = stored.camera as CameraSource
+    }
+    if (TILT_SENSITIVITIES.some((t) => t.value === stored.tiltSensitivity)) {
+      settings.tiltSensitivity = stored.tiltSensitivity as TiltSensitivity
     }
   } catch {
     // Fall back to defaults.

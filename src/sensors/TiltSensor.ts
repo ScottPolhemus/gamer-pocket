@@ -1,9 +1,13 @@
 import {
   accelerometerReading,
   attitudeFromUp,
+  gravityAgreement,
+  motionReading,
+  STANDARD_GRAVITY,
   toScreenFrame,
   upFromOrientation,
   type Attitude,
+  type Vec3,
 } from './tilt.ts'
 
 /**
@@ -15,6 +19,8 @@ const POINTER_TILT = 0.5
 const EPSILON = 0.002
 /** How long to wait for a sensor reading before suggesting the fallback. */
 const SENSOR_TIMEOUT_MS = 1500
+/** Weight of each motion reading in the running vote on its sign convention. */
+const CONVENTION_WEIGHT = 0.05
 
 type PermissionRequest = () => Promise<string>
 
@@ -25,15 +31,19 @@ export interface TiltSensorOptions {
   pointerArea: () => Element | null
   /** A short message for the player. */
   onNotice?: (message: string) => void
+  /** Multiplies the whole reading (1 = like the real cartridge). Read on every reading. */
+  sensitivity?: () => number
   target?: Window
 }
 
 /**
- * Feeds the device's tilt to an MBC7 cartridge's accelerometer, from
- * DeviceOrientationEvent. The pose the device is in when play starts counts
- * as level. Without a sensor (desktops), pointing the mouse at part of the
- * screen tilts the game toward it. A gamepad's right stick tilts it too,
- * taking over from the other sources while it is pushed.
+ * Feeds the device's tilt and movement to an MBC7 cartridge's
+ * accelerometer: tilt from DeviceOrientationEvent (the pose the device is in
+ * when play starts counts as level) plus movement from DeviceMotionEvent, so
+ * that flicks register as they would on the real cartridge. Without a sensor
+ * (desktops), pointing the mouse at part of the screen tilts the game toward
+ * it. A gamepad's right stick tilts it too, taking over from the other
+ * sources while it is pushed.
  */
 export class TiltSensor {
   private readonly options: TiltSensorOptions
@@ -45,6 +55,15 @@ export class TiltSensor {
   private last = { x: Number.NaN, y: Number.NaN }
   /** The tilt from the sensor or the mouse. */
   private reading = { x: 0, y: 0 }
+  /** What the device's movement adds to the reading. */
+  private motion = { x: 0, y: 0 }
+  /** The latest "up" vector in device coordinates (from the orientation). */
+  private up: Vec3 | null = null
+  /**
+   * Running vote on whether DeviceMotionEvent follows the spec (positive) or
+   * is inverted (negative). Kept across starts: it's the browser's property.
+   */
+  private convention = 0
   /** A gamepad's right stick, from -1 to 1. */
   private stick = { x: 0, y: 0 }
   private stopListening: (() => void) | null = null
@@ -85,17 +104,41 @@ export class TiltSensor {
     this.neutral = null
     this.sensing = false
     this.reading = { x: 0, y: 0 }
+    this.motion = { x: 0, y: 0 }
+    this.up = null
     this.last = { x: Number.NaN, y: Number.NaN }
     this.send()
 
     const onOrientation = (event: DeviceOrientationEvent) => {
       if (event.beta === null || event.gamma === null) return
       this.sensing = true
-      const attitude = attitudeFromUp(
-        toScreenFrame(upFromOrientation(event.beta, event.gamma), orientation?.angle ?? 0),
-      )
+      this.up = upFromOrientation(event.beta, event.gamma)
+      const attitude = attitudeFromUp(toScreenFrame(this.up, orientation?.angle ?? 0))
       this.neutral ??= attitude
       this.reading = accelerometerReading(attitude, this.neutral)
+      this.send()
+    }
+
+    const onMotion = (event: DeviceMotionEvent) => {
+      const { up } = this
+      const withGravity = vector(event.accelerationIncludingGravity)
+      if (withGravity && up) {
+        this.convention += CONVENTION_WEIGHT * (gravityAgreement(withGravity, up) - this.convention)
+      }
+      const sign = this.convention < 0 ? -1 : 1
+      const acceleration = vector(event.acceleration)
+      let linear: Vec3
+      if (acceleration) linear = scale(acceleration, sign)
+      // Without a linear acceleration sensor, take the gravity out ourselves.
+      else if (withGravity && up) {
+        const [x, y, z] = scale(withGravity, sign)
+        linear = [
+          x - up[0] * STANDARD_GRAVITY,
+          y - up[1] * STANDARD_GRAVITY,
+          z - up[2] * STANDARD_GRAVITY,
+        ]
+      } else return
+      this.motion = motionReading(toScreenFrame(linear, orientation?.angle ?? 0))
       this.send()
     }
 
@@ -116,6 +159,7 @@ export class TiltSensor {
     }
 
     target.addEventListener('deviceorientation', onOrientation)
+    target.addEventListener('devicemotion', onMotion)
     target.addEventListener('pointermove', onPointerMove)
     orientation?.addEventListener('change', onScreenRotate)
     const timeout = target.setTimeout(() => {
@@ -124,6 +168,7 @@ export class TiltSensor {
 
     this.stopListening = () => {
       target.removeEventListener('deviceorientation', onOrientation)
+      target.removeEventListener('devicemotion', onMotion)
       target.removeEventListener('pointermove', onPointerMove)
       orientation?.removeEventListener('change', onScreenRotate)
       target.clearTimeout(timeout)
@@ -142,8 +187,14 @@ export class TiltSensor {
   }
 
   private send(): void {
-    const { stick } = this
-    const { x, y } = stick.x || stick.y ? tiltToward(stick.x, stick.y) : this.reading
+    const { stick, reading, motion } = this
+    const tilt =
+      stick.x || stick.y
+        ? tiltToward(stick.x, stick.y)
+        : { x: reading.x + motion.x, y: reading.y + motion.y }
+    const sensitivity = this.options.sensitivity?.() ?? 1
+    const x = tilt.x * sensitivity
+    const y = tilt.y * sensitivity
     if (Math.abs(x - this.last.x) < EPSILON && Math.abs(y - this.last.y) < EPSILON) return
     this.last = { x, y }
     this.options.onTilt(x, y)
@@ -175,4 +226,13 @@ export class TiltSensor {
  */
 function tiltToward(dx: number, dy: number): { x: number; y: number } {
   return { x: -dx * POINTER_TILT, y: -dy * POINTER_TILT }
+}
+
+function vector(value: DeviceMotionEventAcceleration | null): Vec3 | null {
+  if (value?.x == null || value.y == null || value.z == null) return null
+  return [value.x, value.y, value.z]
+}
+
+function scale([x, y, z]: Vec3, factor: number): Vec3 {
+  return [x * factor, y * factor, z * factor]
 }

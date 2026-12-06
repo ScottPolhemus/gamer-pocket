@@ -1,4 +1,9 @@
-import { CAMERA_SOURCES, settingsStore, useSettings } from '../../settings/settings.ts'
+import {
+  CAMERA_SOURCES,
+  settingsStore,
+  TILT_SENSITIVITIES,
+  useSettings,
+} from '../../settings/settings.ts'
 import { Icon } from '../Icon.tsx'
 import { usePlayerServices, usePlayerState } from '../PlayerContext.ts'
 import type { MenuPage } from './AppMenu.tsx'
@@ -8,10 +13,14 @@ import { IconButton, MenuView, MuteButton, Tile } from './MenuView.tsx'
 export function PauseMenu({ onNavigate }: { onNavigate: (page: MenuPage) => void }) {
   const { controller } = usePlayerServices()
   const { game, sensor, printouts } = usePlayerState()
-  const { camera } = useSettings()
+  const { camera, tiltSensitivity } = useSettings()
 
   const cameraIndex = CAMERA_SOURCES.findIndex(({ value }) => value === camera)
   const nextCamera = CAMERA_SOURCES[(cameraIndex + 1) % CAMERA_SOURCES.length] ?? CAMERA_SOURCES[0]
+
+  const tiltIndex = TILT_SENSITIVITIES.findIndex(({ value }) => value === tiltSensitivity)
+  const nextTilt =
+    TILT_SENSITIVITIES[(tiltIndex + 1) % TILT_SENSITIVITIES.length] ?? TILT_SENSITIVITIES[0]
 
   return (
     <MenuView
@@ -68,6 +77,17 @@ export function PauseMenu({ onNavigate }: { onNavigate: (page: MenuPage) => void
             value={CAMERA_SOURCES[cameraIndex]?.label}
             onClick={() => {
               settingsStore.update({ camera: nextCamera.value })
+            }}
+          />
+        )}
+        {sensor === 'accelerometer' && (
+          // Scales tilt and flicks, for games that need large movements.
+          <Tile
+            icon="tilt"
+            label="Tilt"
+            value={TILT_SENSITIVITIES[tiltIndex]?.label}
+            onClick={() => {
+              settingsStore.update({ tiltSensitivity: nextTilt.value })
             }}
           />
         )}

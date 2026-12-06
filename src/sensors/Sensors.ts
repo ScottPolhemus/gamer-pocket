@@ -9,6 +9,8 @@ export interface SensorsOptions {
   emulator: Pick<EmulatorHost, 'canvas' | 'setAccelerometer' | 'setCameraImage'>
   /** The camera Game Boy Camera cartridges see; read whenever play starts. */
   camera: () => CameraSource
+  /** Scales tilt (see TiltSensorOptions.sensitivity). */
+  tiltSensitivity: () => number
   /** A short message for the player. */
   onNotice: (message: string) => void
 }
@@ -19,7 +21,7 @@ export class Sensors implements SensorDriver {
   private readonly camera: CameraFeed
   private readonly cameraSource: () => CameraSource
 
-  constructor({ emulator, camera, onNotice }: SensorsOptions) {
+  constructor({ emulator, camera, tiltSensitivity, onNotice }: SensorsOptions) {
     this.cameraSource = camera
     this.camera = new CameraFeed({
       onFrame: (pixels) => {
@@ -33,6 +35,7 @@ export class Sensors implements SensorDriver {
       },
       pointerArea: () => emulator.canvas,
       onNotice,
+      sensitivity: tiltSensitivity,
     })
   }
 

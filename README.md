@@ -18,8 +18,7 @@ battery saves and an automatic save state whenever you pause or leave the page.
   library, whose Back button returns to the game you were playing
 - Battery saves persist automatically; import/export `.sav` files
 - Multi-touch on-screen controls (slide between buttons, press diagonals),
-  with a slight haptic tick on each press where the device can vibrate
-  (Android), plus mouse, keyboard and gamepads
+  mouse, keyboard and gamepads
 - 11 colour themes (also used for the home-screen icon), optional LCD grid
 - Frame blending (SameBoy, on by default): each frame is mixed with the
   last, as on a real Game Boy's slow LCD, so flickering sprites and
@@ -45,8 +44,11 @@ whichever core the app is built with; the printer is only available on
 SameBoy.
 
 - **Tilt.** The pose the device is in when play starts or resumes counts as
-  level, so hold it comfortably and pause/resume to recentre. On iOS the
-  first tap on Start or Resume asks for motion access.
+  level, so hold it comfortably and pause/resume to recentre. Moving the
+  device counts as well as tilting it, as on the real cartridge, so quick
+  flicks register (Kirby jumps when flicked toward you). The pause menu sets
+  the tilt sensitivity (low, normal, high or max) for games that need large
+  tilts. On iOS the first tap on Start or Resume asks for motion access.
 - **Camera.** The camera is on only while the game is playing; pausing turns
   it off. The pause menu's Camera button switches between the front camera
   (mirrored, the default), the back camera, and none (the sensor then sees noise, as SameBoy does with no
@@ -241,7 +243,9 @@ To add a core, implement `EmulatorCore`, add it to `CORES` in
 ### Accessories
 
 `src/sensors/` turns device sensors into accessory input on the main thread:
-`TiltSensor` (DeviceOrientationEvent, with the maths in `tilt.ts`) and
+`TiltSensor` (DeviceOrientationEvent for tilt plus DeviceMotionEvent for
+movement, whose sign convention is detected against the orientation since
+older iOS Safari inverts it; the maths is in `tilt.ts`) and
 `CameraFeed` (getUserMedia, cropped and reduced to the camera's 128×112
 luminance). `PlayerController` starts them only while a game whose cartridge
 has the sensor is running and visible, and they reach the worker as

@@ -17,11 +17,6 @@ export interface GameInputOptions {
    * rest). Tilt cartridges use it.
    */
   onStick?: (x: number, y: number) => void
-  /**
-   * A touch (not the mouse) pressed a button on the on-screen controls,
-   * including by sliding onto it: for a haptic tick.
-   */
-  onTouchPress?: () => void
 }
 
 /**
@@ -34,10 +29,6 @@ export interface GameInputOptions {
 export class GameInput {
   private readonly groupElements = new Map<ControlGroupId, HTMLElement>()
   private readonly pointers = new Map<number, Point>()
-  /** The pointers in `pointers` that are touches (or pens), not the mouse. */
-  private readonly touches = new Set<number>()
-  /** Buttons pressed by touches, to notice new ones. */
-  private touchPressed: ReadonlySet<ButtonName> = new Set()
   private readonly keys = new Set<string>()
   private readonly listeners = new Set<() => void>()
   private gamepadButtons: ReadonlySet<ButtonName> = new Set()
@@ -86,13 +77,8 @@ export class GameInput {
         event.type !== 'pointerup' &&
         event.type !== 'pointercancel' &&
         (event.pointerType !== 'mouse' || (event.buttons & 1) === 1)
-      if (active) {
-        this.pointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
-        if (event.pointerType !== 'mouse') this.touches.add(event.pointerId)
-      } else {
-        this.touches.delete(event.pointerId)
-        if (!this.pointers.delete(event.pointerId)) return
-      }
+      if (active) this.pointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
+      else if (!this.pointers.delete(event.pointerId)) return
       this.update()
     }
 
@@ -108,7 +94,6 @@ export class GameInput {
 
     const reset = () => {
       this.pointers.clear()
-      this.touches.clear()
       this.keys.clear()
       this.update()
     }
@@ -193,24 +178,16 @@ export class GameInput {
       const button = KEY_BINDINGS[code]
       if (button) next.add(button)
     }
-    const touched = new Set<ButtonName>()
     if (this.pointers.size) {
       for (const group of CONTROL_GROUPS) {
         const element = this.groupElements.get(group.id)
         if (!element) continue
         const rect = element.getBoundingClientRect()
-        for (const [id, point] of this.pointers) {
-          for (const button of buttonsAt(point, group, rect)) {
-            next.add(button)
-            if (this.touches.has(id)) touched.add(button)
-          }
+        for (const point of this.pointers.values()) {
+          for (const button of buttonsAt(point, group, rect)) next.add(button)
         }
       }
     }
-
-    const newTouch = [...touched].some((button) => !this.touchPressed.has(button))
-    this.touchPressed = touched
-    if (newTouch) this.options.onTouchPress?.()
 
     if (next.size === this.pressed.size && [...next].every((b) => this.pressed.has(b))) return
     this.pressed = next

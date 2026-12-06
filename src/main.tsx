@@ -33,6 +33,7 @@ try {
   const sensors = new Sensors({
     emulator,
     camera: () => settingsStore.get().camera,
+    tiltSensitivity: () => settingsStore.get().tiltSensitivity,
     onNotice: (message) => {
       controller.showNotice(message)
     },
@@ -54,9 +55,6 @@ try {
     {
       onStick: (x, y) => {
         sensors.setStick(x, y)
-      },
-      onTouchPress: () => {
-        rumble.tick()
       },
     },
   )
