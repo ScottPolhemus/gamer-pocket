@@ -365,7 +365,13 @@ test('menus work with the keyboard', async ({ page }) => {
   await page.keyboard.press('Shift+Tab')
   await page.keyboard.press('Shift+Tab')
   await page.keyboard.press('Shift+Tab')
-  await expect(page.getByRole('button', { name: 'Back' })).toBeFocused()
+  const back = page.getByRole('button', { name: 'Back' })
+  await expect(back).toBeFocused()
+  // Left and right keep to the header row, past the nearer colours below.
+  await page.keyboard.press('ArrowRight')
+  await expect(page.getByRole('button', { name: 'Mute' })).toBeFocused()
+  await page.keyboard.press('ArrowLeft')
+  await expect(back).toBeFocused()
   await page.keyboard.press('Space')
   await expect(page.getByRole('button', { name: 'GPTEST' })).toBeFocused()
 

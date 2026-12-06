@@ -58,6 +58,20 @@ describe('nextInDirection', () => {
     expect(next('mute', 'down')).toBe('change')
   })
 
+  it('keeps to the row moving left or right, over a nearer control in another row', () => {
+    // The settings menu: Back and Mute in the header, colour swatches below.
+    const settings = {
+      back: box(10, 10, 32, 32),
+      mute: box(278, 10, 32, 32),
+      swatches: [box(10, 52, 22, 22), box(250, 52, 22, 22), box(282, 52, 22, 22)],
+    }
+    const candidates = [settings.back, ...settings.swatches].map((b) => ({ box: b, item: b }))
+    expect(nextInDirection(settings.mute, candidates, 'left')).toBe(settings.back)
+    // With nothing in the row, the nearest one in another.
+    const below = settings.swatches.map((b) => ({ box: b, item: b }))
+    expect(nextInDirection(settings.mute, below, 'left')).toBe(settings.swatches[1])
+  })
+
   it('ignores controls level with the current one when moving up or down', () => {
     expect(next('save', 'down')).toBe('settings')
   })
