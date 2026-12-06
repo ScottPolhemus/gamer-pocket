@@ -121,5 +121,24 @@ describe('Rumble', () => {
     rumble.set(1)
     vi.advanceTimersByTime(500)
     rumble.set(0)
+    rumble.tick()
+  })
+
+  it('ticks the device very slightly', () => {
+    const { rumble, vibrate } = setup()
+    rumble.tick()
+    expect(vibrate).toHaveBeenCalledExactlyOnceWith(8)
+  })
+
+  it("doesn't tick before the page is used, or over the device's rumble", () => {
+    const idle = setup({ active: false })
+    idle.rumble.tick()
+    expect(idle.vibrate).not.toHaveBeenCalled()
+
+    const { rumble, vibrate } = setup()
+    rumble.set(1)
+    vibrate.mockClear()
+    rumble.tick()
+    expect(vibrate).not.toHaveBeenCalled()
   })
 })

@@ -55,6 +55,9 @@ try {
       onStick: (x, y) => {
         sensors.setStick(x, y)
       },
+      onTouchPress: () => {
+        rumble.tick()
+      },
     },
   )
   await controller.init()
