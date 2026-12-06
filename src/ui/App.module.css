@@ -17,4 +17,12 @@
   @media (max-width: 320px), (max-height: 500px) and (max-width: 666px) and (min-width: 529px) {
     align-content: space-between;
   }
+
+  /* Centre the screen in the whole viewport, not the safe area: Start/Select
+     sit in the corner (see Controls.module.css), leaving one row. */
+  @media (max-height: 500px) and (min-width: 667px) {
+    align-content: center;
+    padding-top: 0;
+    padding-bottom: 0;
+  }
 }

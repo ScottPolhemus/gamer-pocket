@@ -47,6 +47,15 @@
   @media (max-height: 500px) and (max-width: 666px) and (min-width: 529px) {
     margin-bottom: 9px;
   }
+
+  /* Bottom right, inside the safe area with a small margin. */
+  @media (max-height: 500px) and (min-width: 667px) {
+    position: absolute;
+    right: calc(env(safe-area-inset-right) + 12px);
+    bottom: calc(env(safe-area-inset-bottom) + 12px);
+    width: auto;
+    margin: 0;
+  }
 }
 
 /* Sized from the group's design size (--w, --h) at ½ scale. */
