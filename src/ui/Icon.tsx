@@ -14,14 +14,18 @@ const PATHS = {
   restart:
     'M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z',
   // Drawn for this app; filled even-odd, so inner shapes cut holes.
-  // A parchment scroll with a fountain pen writing on it.
+  // A parchment scroll seen a little from above, with a fountain pen
+  // writing on it. Its rolls are cylinders, the nearer bottom one larger,
+  // each with an oval end showing the rolled-up sheet.
   write: [
-    // the sheet
-    'M5 5.5C5.6 9.5 5.6 13.5 5 17.5h12c.6-4 .6-8 0-12z',
-    // its top roll, curled back
-    'M4.5 2.5h12.5a1.75 1.75 0 0 1 0 3.5H4.5a1.75 1.75 0 0 1 0-3.5zM4.5 3.55a.7.7 0 1 0 0 1.4a.7.7 0 1 0 0-1.4z',
-    // its bottom roll, curled forward
-    'M7 17h12.5a2 2 0 0 1 0 4H7a2 2 0 0 1 0-4zM19.5 18.2a.8.8 0 1 0 0 1.6a.8.8 0 1 0 0-1.6z',
+    // the sheet, narrowing toward the top
+    'M6.2 6C6.7 10 6.5 13.8 5.4 17.5h12C16.8 13.8 16.8 10 16.4 6z',
+    // the top roll and its end
+    'M5.4 2.75H16.9a1.3 1.625 0 0 1 0 3.25H5.4z',
+    'M4.6 2.75a1.15 1.625 0 1 0 0 3.25a1.15 1.625 0 1 0 0-3.25zM4.75 3.75a.45 .62 0 1 0 0 1.25a.45 .62 0 1 0 0-1.25z',
+    // the bottom roll and its end
+    'M8.2 16.5H19.3V21H8.2a1.6 2.25 0 0 1 0-4.5z',
+    'M19.6 16.5a1.45 2.25 0 1 0 0 4.5a1.45 2.25 0 1 0 0-4.5zM19.45 17.95a.55 .8 0 1 0 0 1.6a.55 .8 0 1 0 0-1.6z',
     // a fountain pen: a large nib with sharp shoulders, slit and breather
     // hole, a waisted grip, trim band and a tapering barrel
     'M10 14C11.48 12.6 13.62 12.81 14.88 12.04L15.31 10.55L13.45 8.69L11.96 9.12C11.19 10.38 11.4 12.52 10 14ZM10.26 13.54L12.54 11.26L12.74 11.46L10.46 13.74ZM12.94 11.06m-0.34 0.34a0.48 0.48 0 1 0 0.68 -0.68a0.48 0.48 0 1 0 -0.68 0.68ZM13.86 8.44C14.41 7.97 14.75 7.47 15.07 6.83L17.17 8.93C16.53 9.25 16.03 9.59 15.56 10.14ZM15.35 6.45L15.72 5.98L18.02 8.28L17.55 8.65ZM16.02 5.62C16.88 4.56 18.04 3.56 19.23 2.83C20.57 2.01 21.64 1.64 22 2C22.36 2.36 21.99 3.43 21.17 4.77C20.44 5.96 19.44 7.12 18.38 7.98Z',
