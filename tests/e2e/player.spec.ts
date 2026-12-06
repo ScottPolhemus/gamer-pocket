@@ -218,6 +218,45 @@ test('settings change the theme and persist', async ({ page }) => {
   )
 })
 
+test('menus work with the keyboard', async ({ page }) => {
+  await addTestRom(page)
+  const settings = page.getByRole('button', { name: 'Settings' })
+  await page.keyboard.press('Tab')
+  await expect(settings).toBeFocused()
+
+  // Enter opens Settings, and focus moves into it.
+  await page.keyboard.press('Enter')
+  const purple = page.getByRole('radio', { name: 'Purple' })
+  await expect(purple).toBeFocused()
+
+  // Left/right change a choice, as radio buttons do; up/down move between rows.
+  await page.keyboard.press('ArrowRight')
+  await expect(page.getByRole('radio', { name: 'Pink' })).toBeChecked()
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(255, 20, 147)')
+  const lcd = page.getByRole('radiogroup', { name: 'LCD grid' })
+  await page.keyboard.press('ArrowDown')
+  await expect(lcd.getByRole('radio', { name: 'Off' })).toBeFocused()
+  await page.keyboard.press('ArrowRight')
+  await expect(lcd.getByRole('radio', { name: 'On' })).toBeChecked()
+
+  // Game keys aren't mapped to the joypad in menus.
+  await page.keyboard.press('KeyX')
+  await expect(screen(page)).toHaveAttribute('data-status', 'ready')
+
+  // Shift+Tab back to Back; Space presses it.
+  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press('Shift+Tab')
+  await expect(page.getByRole('button', { name: 'Back' })).toBeFocused()
+  await page.keyboard.press('Space')
+  await expect(page.getByRole('button', { name: 'GPTEST' })).toBeFocused()
+
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowDown')
+  await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(screen(page)).toHaveAttribute('data-status', 'running')
+})
+
 test('rejects files that are not ROMs', async ({ page }) => {
   await page.getByLabel('Add ROM File').setInputFiles({
     name: 'notes.gb',

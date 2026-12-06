@@ -19,7 +19,12 @@ export function PauseMenu({ onNavigate }: { onNavigate: (page: MenuPage) => void
       subtitle="Paused"
       actions={<MuteButton />}
       footer={
-        <button type="button" className={styles.primary} onClick={() => void controller.resume()}>
+        <button
+          type="button"
+          className={styles.primary}
+          data-nav-default
+          onClick={() => void controller.resume()}
+        >
           <Icon name="play" />
           Resume
         </button>

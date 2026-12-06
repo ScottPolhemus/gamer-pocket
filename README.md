@@ -74,6 +74,11 @@ default) or mGBA.
 | Start    | Enter                           |
 | Select   | Shift                           |
 
+In the menus, keys work as they do on any web page instead: Tab and
+Shift+Tab move between controls, Enter or Space presses one, and the arrow
+keys move to the nearest control that way (within a choice, left and right
+change it).
+
 ### Gamepads
 
 Any controller the browser supports through the Gamepad API (Xbox,
@@ -91,7 +96,15 @@ Boy's own:
 | Select   | Back / Share / −                                       |
 | Tilt     | Right stick (tilt cartridges)                          |
 
-The menus are still touch, mouse or keyboard only.
+### Menus with the controls
+
+The on-screen controls and gamepads also work the menus. The first press of
+any button shows a glowing blue focus ring; the D-pad moves it to the
+nearest control in that direction (hold to repeat), and A presses that
+control when released. B, Start and Select do nothing in the menus.
+Touching or clicking the menu hides the ring again. Browsers don't count a
+gamepad press as a user gesture, so a few actions still need a tap or click:
+choosing a file (Add ROM File, Import Save File) and sharing a printout.
 
 ## Development
 

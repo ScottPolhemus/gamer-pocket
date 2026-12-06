@@ -34,6 +34,7 @@ export class GameInput {
   private gamepadButtons: ReadonlySet<ButtonName> = new Set()
   private stick = { x: 0, y: 0 }
   private pressed: ReadonlySet<ButtonName> = new Set()
+  private keyboardEnabled = true
 
   private readonly onChange: (mask: number) => void
   private readonly options: GameInputOptions
@@ -51,6 +52,18 @@ export class GameInput {
   }
 
   getPressed = (): ReadonlySet<ButtonName> => this.pressed
+
+  /**
+   * Whether keys press joypad buttons. Off while a menu is showing, so keys
+   * keep their usual behaviour there (Tab, Enter, Space, arrow keys).
+   */
+  setKeyboardEnabled(enabled: boolean): void {
+    this.keyboardEnabled = enabled
+    if (!enabled && this.keys.size) {
+      this.keys.clear()
+      this.update()
+    }
+  }
 
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener)
@@ -71,7 +84,7 @@ export class GameInput {
 
     const onKey = (event: KeyboardEvent) => {
       const button = KEY_BINDINGS[event.code]
-      if (!button) return
+      if (!button || !this.keyboardEnabled) return
       if (event.target instanceof Element && event.target.closest(FORM_FIELDS)) return
       if (event.type === 'keydown') this.keys.add(event.code)
       else this.keys.delete(event.code)

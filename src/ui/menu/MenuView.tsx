@@ -37,7 +37,7 @@ export function MenuView({
         </div>
         {actions}
       </header>
-      <div className={styles.body}>
+      <div className={styles.body} data-menu-body>
         {error && (
           <p
             className={styles.error}

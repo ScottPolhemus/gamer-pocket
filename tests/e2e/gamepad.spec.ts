@@ -110,3 +110,50 @@ test('rumble cartridges rumble the gamepad while playing', async ({ page, core }
   await expect(screen(page)).toHaveAttribute('data-status', 'paused')
   await expect.poll(() => padRumble(page)).toBe(0)
 })
+
+/** Presses and releases one gamepad button. */
+async function tapPad(page: Page, index: number): Promise<void> {
+  await setPad(page, [index])
+  await page.waitForTimeout(100)
+  await setPad(page, [])
+  await page.waitForTimeout(100)
+}
+
+test('a gamepad navigates the menus', async ({ page }) => {
+  const UP = 12
+  const RIGHT = 15
+  const A = 1
+  const B = 0
+  await addTestRom(page)
+  await startGame(page)
+  await tapScreen(page)
+  await expect(screen(page)).toHaveAttribute('data-status', 'paused')
+
+  // The first press only shows the focus, on Resume.
+  const resume = page.getByRole('button', { name: 'Resume' })
+  await tapPad(page, UP)
+  await expect(resume).toBeFocused()
+
+  // The D-pad moves it; A clicks.
+  await tapPad(page, UP)
+  await expect(page.getByRole('button', { name: 'Settings' })).toBeFocused()
+  await tapPad(page, A)
+  await expect(page.getByRole('radio', { name: 'Purple' })).toBeFocused()
+  await tapPad(page, RIGHT)
+  await expect(page.getByRole('radio', { name: 'Pink' })).toBeFocused()
+  await tapPad(page, A)
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(255, 20, 147)')
+
+  // B does nothing.
+  await tapPad(page, B)
+  await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible()
+
+  // Back to the pause menu, then resume: A isn't held as the game starts.
+  await tapPad(page, UP)
+  await expect(page.getByRole('button', { name: 'Back' })).toBeFocused()
+  await tapPad(page, A)
+  await expect(resume).toBeFocused()
+  await tapPad(page, A)
+  await expect(screen(page)).toHaveAttribute('data-status', 'running')
+  await expectShade(page, SHADES.white)
+})

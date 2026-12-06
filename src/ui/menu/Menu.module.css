@@ -47,9 +47,24 @@
   --on-color: hsl(30 100% 11%);
   --on-text-shadow: 0 1px 0 hsl(35 100% 85% / 0.6);
 
-  & :focus-visible {
-    outline: 2px solid white;
+  /*
+   * The focus ring: a glowing blue outline, shown for the keyboard
+   * (:focus-visible) and while navigating with the joypad (data-nav).
+   * A choice's radio button is invisible, so its option shows the ring.
+   */
+  --focus-ring: hsl(212 100% 64%);
+
+  & :is(:focus-visible, .radio:focus-visible + span),
+  &[data-nav] :is(:focus, .radio:focus + span) {
+    outline: 2px solid var(--focus-ring);
     outline-offset: 2px;
+    filter: drop-shadow(0 0 0.35em var(--focus-ring));
+  }
+
+  & .radio:focus-visible,
+  &[data-nav] .radio:focus {
+    outline: none;
+    filter: none;
   }
 }
 
@@ -106,7 +121,6 @@
   display: flex;
   gap: 0.6em;
   padding: 0.6em 0.75em 0.75em;
-  box-shadow: 0 -1px 0 hsl(0 0% 100% / 0.12);
 
   & > button {
     flex: 1;
@@ -373,11 +387,6 @@
     text-shadow: var(--on-text-shadow);
     font-weight: 700;
   }
-
-  & input:focus-visible + span {
-    outline: 2px solid white;
-    outline-offset: 1px;
-  }
 }
 
 .swatches {
@@ -409,11 +418,6 @@
   & input:checked + span {
     outline: 2px solid white;
     outline-offset: 2px;
-  }
-
-  & input:focus-visible + span {
-    outline: 2px dashed white;
-    outline-offset: 3px;
   }
 }
 

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 
 import { usePlayerState } from '../PlayerContext.ts'
 import { LibraryMenu } from './LibraryMenu.tsx'
@@ -7,6 +7,7 @@ import { PauseMenu } from './PauseMenu.tsx'
 import { PrintoutsMenu } from './PrintoutsMenu.tsx'
 import { SaveMenu } from './SaveMenu.tsx'
 import { SettingsMenu } from './SettingsMenu.tsx'
+import { useMenuNavigation } from './useMenuNavigation.ts'
 
 export type MenuPage = 'home' | 'settings' | 'save' | 'printouts'
 
@@ -17,6 +18,8 @@ export type MenuPage = 'home' | 'settings' | 'save' | 'printouts'
 export function AppMenu() {
   const { status, game } = usePlayerState()
   const [selectedPage, setPage] = useState<MenuPage>('home')
+  const menuRef = useRef<HTMLDivElement>(null)
+  const { navigating, onPointerDown, onKeyDown } = useMenuNavigation(menuRef)
   // The save menu only applies to a selected game.
   const page = selectedPage === 'save' && !game ? 'home' : selectedPage
   const home = () => {
@@ -24,7 +27,13 @@ export function AppMenu() {
   }
 
   return (
-    <div className={styles.menu}>
+    <div
+      ref={menuRef}
+      className={styles.menu}
+      data-nav={navigating ? 'joypad' : undefined}
+      onPointerDown={onPointerDown}
+      onKeyDown={onKeyDown}
+    >
       {page === 'home' &&
         (status === 'paused' ? (
           <PauseMenu onNavigate={setPage} />
