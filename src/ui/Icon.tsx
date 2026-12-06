@@ -14,21 +14,19 @@ const PATHS = {
   restart:
     'M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z',
   // Drawn for this app; filled even-odd, so inner shapes cut holes.
-  // A parchment scroll seen a little from above, with a fountain pen
-  // writing on it. Its rolls are cylinders, the nearer bottom one larger,
-  // each with an oval end showing the rolled-up sheet.
+  // A parchment sheet curved into a backwards S, curling back at the top
+  // and forward at the bottom, with a fountain pen writing on it. Projected
+  // from a 3D model, turned a little to show its depth.
   write: [
-    // the sheet, narrowing toward the top
-    'M6.2 6C6.7 10 6.5 13.8 5.4 17.5h12C16.8 13.8 16.8 10 16.4 6z',
-    // the top roll and its end
-    'M5.4 2.75H16.9a1.3 1.625 0 0 1 0 3.25H5.4z',
-    'M4.6 2.75a1.15 1.625 0 1 0 0 3.25a1.15 1.625 0 1 0 0-3.25zM4.75 3.75a.45 .62 0 1 0 0 1.25a.45 .62 0 1 0 0-1.25z',
-    // the bottom roll and its end
-    'M8.2 16.5H19.3V21H8.2a1.6 2.25 0 0 1 0-4.5z',
-    'M19.6 16.5a1.45 2.25 0 1 0 0 4.5a1.45 2.25 0 1 0 0-4.5zM19.45 17.95a.55 .8 0 1 0 0 1.6a.55 .8 0 1 0 0-1.6z',
+    // the back of the top curl
+    'M20.11 2.84L19.96 3L19.87 3.27L19.75 4.13L19.74 5.07L19.83 6.27L5.09 7.24L5 6.03L5.04 4.77L5.19 4.04L5.29 3.86L5.37 3.81Z',
+    // the face of the sheet
+    'M21.68 20.19L21.56 20.11L21.39 19.76L21.19 18.81L21.11 18.03L21 14.39L20.95 8.65L20.84 5.42L20.76 4.62L20.6 3.76L20.4 3.14L20.23 2.88L20.11 2.84L5.37 3.81L5.45 3.82L5.58 3.95L5.79 4.44L6.07 5.98L6.21 9.42L6.26 15.16L6.36 18.79L6.51 20.14L6.62 20.6L6.82 21.08L6.95 21.16Z',
+    // the underside of the bottom curl
+    'M21.93 17.43L22 18.42L21.99 19.16L21.89 19.87L21.8 20.11L21.68 20.19L6.95 21.16L7.06 21.08L7.12 20.93L7.24 20.3L7.26 19.39L7.19 18.39Z',
     // a fountain pen: a large nib with sharp shoulders, slit and breather
     // hole, a waisted grip, trim band and a tapering barrel
-    'M10 14C11.48 12.6 13.62 12.81 14.88 12.04L15.31 10.55L13.45 8.69L11.96 9.12C11.19 10.38 11.4 12.52 10 14ZM10.26 13.54L12.54 11.26L12.74 11.46L10.46 13.74ZM12.94 11.06m-0.34 0.34a0.48 0.48 0 1 0 0.68 -0.68a0.48 0.48 0 1 0 -0.68 0.68ZM13.86 8.44C14.41 7.97 14.75 7.47 15.07 6.83L17.17 8.93C16.53 9.25 16.03 9.59 15.56 10.14ZM15.35 6.45L15.72 5.98L18.02 8.28L17.55 8.65ZM16.02 5.62C16.88 4.56 18.04 3.56 19.23 2.83C20.57 2.01 21.64 1.64 22 2C22.36 2.36 21.99 3.43 21.17 4.77C20.44 5.96 19.44 7.12 18.38 7.98Z',
+    'M10.5 14C11.92 12.6 14.06 12.81 15.29 12.03L15.66 10.55L13.73 8.69L12.27 9.13C11.54 10.39 11.84 12.52 10.5 14ZM10.74 13.54L12.93 11.26L13.13 11.46L10.95 13.74ZM13.32 11.06m-0.34 0.35a0.49 0.49 0 1 0 0.68 -0.71a0.49 0.49 0 1 0 -0.68 0.71ZM14.13 8.44C14.66 7.98 14.98 7.47 15.27 6.83L17.46 8.93C16.83 9.25 16.34 9.59 15.9 10.14ZM15.54 6.46L15.89 5.99L18.28 8.27L17.82 8.64ZM16.17 5.62C16.99 4.57 18.11 3.57 19.27 2.83C20.57 2.01 21.62 1.64 22 2C22.38 2.36 22.05 3.43 21.28 4.77C20.6 5.95 19.65 7.11 18.63 7.98Z',
   ],
   // A Game Boy cartridge: grip ridges, the embossed logo, the label
   // recess and the arrow below it.
