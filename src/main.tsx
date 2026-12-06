@@ -2,6 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { registerSW } from 'virtual:pwa-register'
 
+import { CORE } from './config.ts'
 import { EmulatorHost } from './emulator/EmulatorHost.ts'
 import { GameInput } from './input/GameInput.ts'
 import { Rumble } from './input/Rumble.ts'
@@ -24,7 +25,7 @@ const root = createRoot(container)
 
 try {
   const [emulator, library] = await Promise.all([
-    EmulatorHost.create({ preloadCore: settingsStore.get().core }),
+    EmulatorHost.create({ preloadCore: CORE }),
     GameLibrary.open(),
   ])
   await migrateLegacyData(library)
@@ -42,7 +43,7 @@ try {
     sensors,
     rumble,
     library,
-    core: () => settingsStore.get().core,
+    core: () => CORE,
   })
   const input = new GameInput(
     (mask) => {

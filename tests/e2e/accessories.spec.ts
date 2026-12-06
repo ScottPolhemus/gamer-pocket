@@ -14,8 +14,8 @@ import {
   test,
 } from './helpers.ts'
 
-test.beforeEach(async ({ page, core }) => {
-  await openApp(page, core)
+test.beforeEach(async ({ page }) => {
+  await openApp(page)
 })
 
 function tilt(page: Page, beta: number, gamma: number): Promise<void> {
@@ -97,9 +97,9 @@ async function stubCamera(page: Page): Promise<void> {
   })
 }
 
-test('the camera feeds the Game Boy Camera, while playing only', async ({ page, core }) => {
+test('the camera feeds the Game Boy Camera, while playing only', async ({ page }) => {
   await stubCamera(page)
-  await openApp(page, core) // Again, now with the stub.
+  await openApp(page) // Again, now with the stub.
   await addTestRom(page, makeCameraTestRom())
   await page.getByRole('button', { name: 'Start', exact: true }).click()
   await expect(screen(page)).toHaveAttribute('data-status', 'running')

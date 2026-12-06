@@ -1,21 +1,15 @@
-import { CORES, type CoreId } from '../../emulator/types.ts'
+import { CORE } from '../../config.ts'
+import { supportsFrameBlending } from '../../emulator/types.ts'
 import { settingsStore, THEME_COLORS, useSettings } from '../../settings/settings.ts'
 import styles from './Menu.module.css'
-import { Choice, MenuView } from './MenuView.tsx'
-
-const ON_OFF = [
-  { label: 'Off', value: 'off' },
-  { label: 'On', value: 'on' },
-] as const
-
-const onOff = (on: boolean) => (on ? 'on' : 'off')
+import { MenuView, MuteButton, Toggle } from './MenuView.tsx'
 
 export function SettingsMenu({ onBack }: { onBack: () => void }) {
-  const { color, screenFilter, frameBlending, core, rumble } = useSettings()
+  const { color, screenFilter, frameBlending, rumble } = useSettings()
   const colorLabel = THEME_COLORS.find(({ value }) => value === color)?.label
 
   return (
-    <MenuView title="Settings" onBack={onBack}>
+    <MenuView title="Settings" onBack={onBack} actions={<MuteButton />}>
       <div className={styles.field}>
         <p className={styles.fieldLabel} id="settings-color">
           Color <span className={styles.fieldValue}>· {colorLabel}</span>
@@ -25,7 +19,7 @@ export function SettingsMenu({ onBack }: { onBack: () => void }) {
             <label key={value} className={styles.swatch}>
               <input
                 type="radio"
-                className={styles.radio}
+                className={styles.overlayInput}
                 name="color"
                 aria-label={label}
                 checked={value === color}
@@ -38,40 +32,30 @@ export function SettingsMenu({ onBack }: { onBack: () => void }) {
           ))}
         </div>
       </div>
-      <Choice
+      <Toggle
         label="LCD grid"
-        options={ON_OFF}
-        value={onOff(screenFilter === 'lcd')}
-        onChange={(value) => {
-          settingsStore.update({ screenFilter: value === 'on' ? 'lcd' : 'none' })
+        checked={screenFilter === 'lcd'}
+        onChange={(on) => {
+          settingsStore.update({ screenFilter: on ? 'lcd' : 'none' })
         }}
       />
-      <Choice
-        label="Frame blending"
-        options={ON_OFF}
-        value={onOff(frameBlending)}
-        onChange={(value) => {
-          settingsStore.update({ frameBlending: value === 'on' })
-        }}
-        hint="Blends each frame with the one before, like a Game Boy's LCD, which smooths flickering sprites. SameBoy core only."
-      />
-      <Choice
+      {supportsFrameBlending(CORE) && (
+        <Toggle
+          label="Frame blending"
+          checked={frameBlending}
+          onChange={(on) => {
+            settingsStore.update({ frameBlending: on })
+          }}
+          hint="Blends each frame with the one before, like a Game Boy's LCD, which smooths flickering sprites."
+        />
+      )}
+      <Toggle
         label="Rumble"
-        options={ON_OFF}
-        value={onOff(rumble)}
-        onChange={(value) => {
-          settingsStore.update({ rumble: value === 'on' })
+        checked={rumble}
+        onChange={(on) => {
+          settingsStore.update({ rumble: on })
         }}
         hint="Games with a rumble cartridge shake your gamepad, or your phone."
-      />
-      <Choice<CoreId>
-        label="Core"
-        options={CORES.map(({ id, label }) => ({ label, value: id }))}
-        value={core}
-        onChange={(value) => {
-          settingsStore.update({ core: value })
-        }}
-        hint="The emulator for new games; saved games resume on the core that saved them. The printer, tilt and camera need SameBoy; rumble needs SameBoy or mGBA."
       />
     </MenuView>
   )

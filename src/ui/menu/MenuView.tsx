@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from 'react'
+import { useId, useRef, type ReactNode } from 'react'
 
 import { settingsStore, useSettings } from '../../settings/settings.ts'
 import { Icon, type IconName } from '../Icon.tsx'
@@ -120,45 +120,96 @@ export function Tile({
   )
 }
 
-/** A labelled row of mutually exclusive options (native radio buttons). */
-export function Choice<T extends string>({
+/** How far a swipe across a toggle must go to switch it, in CSS pixels. */
+const SWIPE_DISTANCE = 10
+
+/**
+ * An Off/On switch: a checkbox, so a click or tap anywhere on it (or its
+ * label), Space or the joypad's A turns it over. Swiping across it also
+ * works: right for on, left for off.
+ */
+export function Toggle({
   label,
-  options,
-  value,
+  checked,
   onChange,
   hint,
 }: {
   label: string
-  options: readonly { label: string; value: T }[]
-  value: T
-  onChange: (value: T) => void
+  checked: boolean
+  onChange: (checked: boolean) => void
   hint?: string
 }) {
   const id = useId()
+  /** The pointer pressed on the switch, while it may still swipe. */
+  const swipe = useRef<{ pointerId: number; x: number; y: number; swiped: boolean } | null>(null)
+  /** Set after a swipe, so the click that ends it (with a mouse) doesn't toggle. */
+  const ignoreClick = useRef(false)
+
   return (
     <div className={styles.field}>
       <div className={styles.fieldRow}>
-        <span id={id} className={styles.fieldLabel}>
+        <label htmlFor={id} className={styles.fieldLabel}>
           {label}
+        </label>
+        <span
+          className={styles.toggle}
+          onPointerDown={(event) => {
+            swipe.current = {
+              pointerId: event.pointerId,
+              x: event.clientX,
+              y: event.clientY,
+              swiped: false,
+            }
+          }}
+          onPointerMove={(event) => {
+            const start = swipe.current
+            if (start?.pointerId !== event.pointerId || start.swiped) return
+            const dx = event.clientX - start.x
+            const dy = event.clientY - start.y
+            if (Math.abs(dx) < SWIPE_DISTANCE || Math.abs(dx) < Math.abs(dy)) return
+            start.swiped = true
+            if (dx > 0 !== checked) onChange(dx > 0)
+          }}
+          onPointerUp={(event) => {
+            if (swipe.current?.pointerId !== event.pointerId) return
+            if (swipe.current.swiped) {
+              // A click follows in this same task, if at all.
+              ignoreClick.current = true
+              setTimeout(() => {
+                ignoreClick.current = false
+              }, 0)
+            }
+            swipe.current = null
+          }}
+          onPointerCancel={() => {
+            swipe.current = null
+          }}
+        >
+          <input
+            id={id}
+            type="checkbox"
+            role="switch"
+            className={styles.overlayInput}
+            checked={checked}
+            aria-describedby={hint ? `${id}-hint` : undefined}
+            onClick={(event) => {
+              if (ignoreClick.current) event.preventDefault()
+            }}
+            onChange={(event) => {
+              if (!ignoreClick.current) onChange(event.target.checked)
+            }}
+          />
+          <span className={styles.toggleTrack} aria-hidden="true">
+            <span>Off</span>
+            <span>On</span>
+          </span>
         </span>
-        <div role="radiogroup" aria-labelledby={id} className={styles.segmented}>
-          {options.map((option) => (
-            <label key={option.value} className={styles.segment}>
-              <input
-                type="radio"
-                className={styles.radio}
-                name={id}
-                checked={option.value === value}
-                onChange={() => {
-                  onChange(option.value)
-                }}
-              />
-              <span>{option.label}</span>
-            </label>
-          ))}
-        </div>
       </div>
-      {hint && <p className={styles.hint}>{hint}</p>}
+      {hint && (
+        <p id={`${id}-hint`} className={styles.hint}>
+          {hint}
+        </p>
+      )}
     </div>
   )
 }

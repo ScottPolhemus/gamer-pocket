@@ -1,7 +1,8 @@
 import { usePlayerServices, usePlayerState } from '../PlayerContext.ts'
 import { FileButton } from './FileButton.tsx'
 import styles from './Menu.module.css'
-import { MenuView } from './MenuView.tsx'
+import type { MenuPage } from './AppMenu.tsx'
+import { IconButton, MenuView, MuteButton } from './MenuView.tsx'
 
 function download(data: Uint8Array<ArrayBuffer>, fileName: string): void {
   const url = URL.createObjectURL(new Blob([data], { type: 'application/octet-stream' }))
@@ -14,13 +15,35 @@ function download(data: Uint8Array<ArrayBuffer>, fileName: string): void {
   }, 0)
 }
 
-export function SaveMenu({ onBack }: { onBack: () => void }) {
+export function SaveMenu({
+  onBack,
+  onNavigate,
+}: {
+  onBack: () => void
+  onNavigate: (page: MenuPage) => void
+}) {
   const { controller } = usePlayerServices()
   const { game, hasSaveRam } = usePlayerState()
   if (!game) return null
 
   return (
-    <MenuView title={`${game.title}.sav`} subtitle="Battery save" onBack={onBack}>
+    <MenuView
+      title={`${game.title}.sav`}
+      subtitle="Battery save"
+      onBack={onBack}
+      actions={
+        <>
+          <IconButton
+            icon="settings"
+            label="Settings"
+            onClick={() => {
+              onNavigate('settings')
+            }}
+          />
+          <MuteButton />
+        </>
+      }
+    >
       <p className={styles.hint}>
         Back up the game's battery save, or replace it with one from another device or emulator.
       </p>

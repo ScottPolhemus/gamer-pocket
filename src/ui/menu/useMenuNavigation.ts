@@ -4,7 +4,8 @@ import type { ButtonName } from '../../emulator/types.ts'
 import { nextInDirection, type Direction } from '../../input/spatialNav.ts'
 import { usePlayerServices } from '../PlayerContext.ts'
 
-const FOCUSABLE = 'button:not(:disabled), input[type="radio"]:not(:disabled), a[href]'
+const FOCUSABLE =
+  'button:not(:disabled), input:is([type="radio"], [type="checkbox"]):not(:disabled), a[href]'
 const DIRECTIONS: Readonly<Partial<Record<ButtonName, Direction>>> = {
   up: 'up',
   down: 'down',
@@ -73,8 +74,9 @@ function move(menu: HTMLElement, from: HTMLElement, direction: Direction): boole
  * do nothing else.
  *
  * Keyboard: keys aren't mapped to the joypad while a menu shows, so Tab,
- * Shift+Tab, Enter and Space work as usual, and arrow keys within a choice
- * change it. Elsewhere arrow keys move focus like the D-pad.
+ * Shift+Tab, Enter and Space work as usual (Enter also turns a switch
+ * over), and arrow keys within a choice change it. Elsewhere arrow keys
+ * move focus like the D-pad.
  *
  * Returns whether joypad navigation is showing its focus ring, and handlers
  * for the menu element.
@@ -188,6 +190,14 @@ export function useMenuNavigation(menuRef: RefObject<HTMLElement | null>) {
     onKeyDown: (event: KeyboardEvent) => {
       // The keyboard shows its own focus ring (:focus-visible).
       hideRing()
+      // Enter turns a switch over, as Space does.
+      if (event.key === 'Enter' && event.target instanceof HTMLInputElement) {
+        if (event.target.type === 'checkbox') {
+          event.preventDefault()
+          event.target.click()
+        }
+        return
+      }
       const direction = ARROW_KEYS[event.key]
       const menu = menuRef.current
       if (!direction || !menu || event.altKey || event.ctrlKey || event.metaKey) return

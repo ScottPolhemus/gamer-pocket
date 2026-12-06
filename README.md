@@ -18,10 +18,10 @@ battery saves and an automatic save state whenever you pause or leave the page.
 - Multi-touch on-screen controls (slide between buttons, press diagonals),
   mouse, keyboard and gamepads
 - 11 colour themes (also used for the home-screen icon), optional LCD grid
-- Frame blending (SameBoy core, on by default): each frame is mixed with the
+- Frame blending (SameBoy, on by default): each frame is mixed with the
   last, as on a real Game Boy's slow LCD, so flickering sprites and
   alternating-frame transparency look as intended
-- Accessories, using the device's own hardware (SameBoy core):
+- Accessories, using the device's own hardware (SameBoy):
   - **Tilt** cartridges (MBC7: Kirby Tilt 'n' Tumble, Command Master) read
     the phone's motion sensor; with no sensor, the mouse tilts the screen
     toward it, and a gamepad's right stick tilts it too
@@ -29,16 +29,17 @@ battery saves and an automatic save state whenever you pause or leave the page.
   - the **Game Boy Printer** is always connected: printouts are kept on the
     device, to share, save or delete
 - **Rumble** cartridges (MBC5 + Rumble: Pokémon Pinball, Perfect Dark, ...)
-  shake the gamepad, or the phone itself (SameBoy and mGBA cores)
-- Three emulator cores, selectable in Settings:
-  [SameBoy](https://sameboy.github.io) (default),
-  [binjgb](https://github.com/binji/binjgb) and [mGBA](https://mgba.io)
+  shake the gamepad, or the phone itself (SameBoy and mGBA)
+- Runs on [SameBoy](https://sameboy.github.io); the app can also be built
+  with [binjgb](https://github.com/binji/binjgb) or [mGBA](https://mgba.io)
+  (see [The emulator cores](#the-emulator-cores))
 - Works offline once loaded; installable to the home screen
 
 ### Accessories
 
 Games with a tilt sensor or camera in the cartridge always run on SameBoy,
-whichever core is selected; the printer is only available on SameBoy.
+whichever core the app is built with; the printer is only available on
+SameBoy.
 
 - **Tilt.** The pose the device is in when play starts or resumes counts as
   level, so hold it comfortably and pause/resume to recentre. On iOS the
@@ -76,9 +77,10 @@ default) or mGBA.
 | Select   | Shift                           |
 
 In the menus, keys work as they do on any web page instead: Tab and
-Shift+Tab move between controls, Enter or Space presses one, and the arrow
-keys move to the nearest control that way (within a choice, left and right
-change it).
+Shift+Tab move between controls, Enter or Space presses one (or turns an
+Off/On switch over), and the arrow keys move to the nearest control that
+way (among the colours, left and right change it). Switches also turn over
+with a tap anywhere on them, or a swipe: right for on, left for off.
 
 ### Gamepads
 
@@ -206,10 +208,18 @@ npm run build:wasm            # or: npm run build:wasm -- sameboy
 CI verifies the committed binaries are reproducible from the pinned sources.
 See [bench/README.md](bench/README.md) for speed, size and load-time benchmarks of the three cores.
 
-The Settings menu picks the core that new games start on. Save states are
-tagged with the core's `id` (their format is core-specific), so a saved game
-always resumes on the core that saved it. Battery saves are portable between
-cores and other emulators.
+The app uses SameBoy. To build it with another core, set the `VITE_CORE`
+environment variable to the core's `id` (`sameboy`, `binjgb` or `mgba`);
+any other value fails the build:
+
+```sh
+VITE_CORE=binjgb npm run build
+```
+
+Save states are tagged with the core's `id` (their format is
+core-specific), so a game saved under one build resumes on the core that
+saved it. Battery saves are portable between cores and other emulators.
+The end-to-end tests build and serve the app once per core.
 
 To add a core, implement `EmulatorCore`, add it to `CORES` in
 `src/emulator/types.ts` and register it in `src/emulator/worker/cores.ts`.

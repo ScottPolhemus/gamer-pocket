@@ -4,7 +4,7 @@ import { DEFAULT_CORE, type CoreId } from '../../src/emulator/types.ts'
 import { makeTestRom } from '../fixtures/testRom.ts'
 
 export interface CoreOptions {
-  /** The emulator core games start on (set per project in playwright.config.ts). */
+  /** The core the app under test was built with (see playwright.config.ts). */
   core: CoreId
 }
 
@@ -17,13 +17,13 @@ export { expect }
 export const SHADES = { white: 255, lightGray: 170, darkGray: 85, black: 0 } as const
 
 /** Starts with a clean slate and no LCD grid, so screen colours are exact. */
-export async function openApp(page: Page, core: CoreId): Promise<void> {
-  await page.addInitScript((core) => {
+export async function openApp(page: Page): Promise<void> {
+  await page.addInitScript(() => {
     if (!sessionStorage.getItem('e2e-initialised')) {
       sessionStorage.setItem('e2e-initialised', '1')
-      localStorage.setItem('gamer-pocket:settings', JSON.stringify({ screenFilter: 'none', core }))
+      localStorage.setItem('gamer-pocket:settings', JSON.stringify({ screenFilter: 'none' }))
     }
-  }, core)
+  })
   await page.goto('/')
   await expect(page.getByRole('button', { name: 'Add ROM File' })).toBeVisible()
 }

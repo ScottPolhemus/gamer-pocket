@@ -1,7 +1,5 @@
 import { useSyncExternalStore } from 'react'
 
-import { DEFAULT_CORE, isCoreId, type CoreId } from '../emulator/types.ts'
-
 export const THEME_COLORS = [
   { label: 'Purple', value: 'rebeccapurple' },
   { label: 'Pink', value: 'deeppink' },
@@ -37,8 +35,6 @@ export interface Settings {
   /** Whether to blend frames, on cores that can (see EmulatorCore.setFrameBlending). */
   frameBlending: boolean
   muted: boolean
-  /** The emulator core new games start on. */
-  core: CoreId
   camera: CameraSource
   /** Rumble cartridges shake the gamepad (or the device). */
   rumble: boolean
@@ -50,7 +46,6 @@ export const DEFAULT_SETTINGS: Settings = {
   // SameBoy's own default.
   frameBlending: true,
   muted: false,
-  core: DEFAULT_CORE,
   camera: 'user',
   rumble: true,
 }
@@ -71,7 +66,6 @@ function parse(raw: string | null): Settings {
     if (typeof stored.frameBlending === 'boolean') settings.frameBlending = stored.frameBlending
     if (typeof stored.muted === 'boolean') settings.muted = stored.muted
     if (typeof stored.rumble === 'boolean') settings.rumble = stored.rumble
-    if (isCoreId(stored.core)) settings.core = stored.core
     if (CAMERA_SOURCES.some((c) => c.value === stored.camera)) {
       settings.camera = stored.camera as CameraSource
     }

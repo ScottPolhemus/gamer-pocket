@@ -25,7 +25,7 @@ function padRumble(page: Page): Promise<number> {
 }
 
 /** A connected standard gamepad that can rumble, controlled with setPad(). */
-test.beforeEach(async ({ page, core }) => {
+test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     const pad = {
       id: 'Test pad',
@@ -50,7 +50,7 @@ test.beforeEach(async ({ page, core }) => {
     ;(window as unknown as { testRumble: number }).testRumble = 0
     navigator.getGamepads = () => [pad as unknown as Gamepad]
   })
-  await openApp(page, core)
+  await openApp(page)
 })
 
 function setPad(page: Page, pressed: number[], axes = [0, 0, 0, 0]): Promise<void> {

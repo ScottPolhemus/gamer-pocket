@@ -17,13 +17,18 @@ export type MenuPage = 'home' | 'settings' | 'save' | 'printouts'
  */
 export function AppMenu() {
   const { status, game } = usePlayerState()
-  const [selectedPage, setPage] = useState<MenuPage>('home')
+  // The pages opened from home, so Back returns to the one before.
+  const [pages, setPages] = useState<readonly MenuPage[]>([])
   const menuRef = useRef<HTMLDivElement>(null)
   const { navigating, onPointerDown, onKeyDown } = useMenuNavigation(menuRef)
+  const selectedPage = pages.at(-1) ?? 'home'
   // The save menu only applies to a selected game.
   const page = selectedPage === 'save' && !game ? 'home' : selectedPage
-  const home = () => {
-    setPage('home')
+  const open = (next: MenuPage) => {
+    setPages((stack) => (next === 'home' ? [] : [...stack, next]))
+  }
+  const back = () => {
+    setPages((stack) => stack.slice(0, -1))
   }
 
   return (
@@ -35,14 +40,10 @@ export function AppMenu() {
       onKeyDown={onKeyDown}
     >
       {page === 'home' &&
-        (status === 'paused' ? (
-          <PauseMenu onNavigate={setPage} />
-        ) : (
-          <LibraryMenu onNavigate={setPage} />
-        ))}
-      {page === 'settings' && <SettingsMenu onBack={home} />}
-      {page === 'save' && <SaveMenu onBack={home} />}
-      {page === 'printouts' && <PrintoutsMenu onBack={home} />}
+        (status === 'paused' ? <PauseMenu onNavigate={open} /> : <LibraryMenu onNavigate={open} />)}
+      {page === 'settings' && <SettingsMenu onBack={back} />}
+      {page === 'save' && <SaveMenu onBack={back} onNavigate={open} />}
+      {page === 'printouts' && <PrintoutsMenu onBack={back} />}
     </div>
   )
 }

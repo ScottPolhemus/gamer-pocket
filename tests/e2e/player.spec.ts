@@ -1,4 +1,4 @@
-import { CORES, type CoreId } from '../../src/emulator/types.ts'
+import { supportsFrameBlending } from '../../src/emulator/types.ts'
 import { makeTestRom } from '../fixtures/testRom.ts'
 import {
   addTestRom,
@@ -8,15 +8,14 @@ import {
   pressKey,
   resume,
   screen,
-  screenShade,
   SHADES,
   startGame,
   tapScreen,
   test,
 } from './helpers.ts'
 
-test.beforeEach(async ({ page, core }) => {
-  await openApp(page, core)
+test.beforeEach(async ({ page }) => {
+  await openApp(page)
 })
 
 test('plays a ROM with keyboard input', async ({ page }) => {
@@ -96,41 +95,6 @@ test('restores the paused game after a reload', async ({ page }) => {
   await expect(screen(page)).toHaveAttribute('data-status', 'paused')
   await resume(page)
   await expectShade(page, SHADES.darkGray)
-})
-
-test('saved games resume on the core that saved them', async ({ page, core }) => {
-  // The cores render the test ROM's light gray slightly differently.
-  const LIGHT_GRAY: Record<CoreId, number> = { sameboy: 170, binjgb: 170, mgba: 173 }
-  const index = CORES.findIndex(({ id }) => id === core)
-  const other = CORES[(index + 1) % CORES.length] ?? CORES[0]
-  const otherCore = other.id
-
-  await addTestRom(page)
-  await startGame(page)
-  await pressKey(page, 'KeyX')
-  await expect.poll(() => screenShade(page)).toBe(LIGHT_GRAY[core])
-
-  await tapScreen(page)
-  await page.getByRole('button', { name: 'Change Game' }).click()
-  await page.getByRole('button', { name: 'Settings' }).click()
-  await page
-    .getByRole('radiogroup', { name: 'Core' })
-    .getByRole('radio', { name: other.label, exact: true })
-    .check()
-  await page.getByRole('button', { name: 'Back' }).click()
-  await page.getByRole('button', { name: 'GPTEST' }).click()
-
-  // Resuming restores the save state on its own core...
-  await resume(page)
-  await expect.poll(() => screenShade(page)).toBe(LIGHT_GRAY[core])
-
-  // ...while starting afresh uses the selected core, with the battery save.
-  await tapScreen(page)
-  await page.getByRole('button', { name: 'Change Game' }).click()
-  await page.getByRole('button', { name: 'GPTEST' }).click()
-  await page.getByRole('button', { name: 'Start Over' }).click()
-  await expect(screen(page)).toHaveAttribute('data-status', 'running')
-  await expect.poll(() => screenShade(page)).toBe(LIGHT_GRAY[otherCore])
 })
 
 test('pausing finishes saving first, and leaving mid-save asks', async ({ page }) => {
@@ -216,6 +180,11 @@ test('exports and imports battery saves', async ({ page }) => {
   await page.getByRole('button', { name: 'Manage Save' }).click()
   await expect(page.getByText('GPTEST.sav')).toBeVisible()
 
+  // Settings opened from here goes back here.
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('button', { name: 'Back' }).click()
+  await expect(page.getByText('GPTEST.sav')).toBeVisible()
+
   const downloadPromise = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Export Save File' }).click()
   const download = await downloadPromise
@@ -239,33 +208,65 @@ test('exports and imports battery saves', async ({ page }) => {
   await expectShade(page, SHADES.black)
 })
 
-test('settings change the theme and persist', async ({ page }) => {
-  const option = (group: string, name: string) =>
-    page.getByRole('radiogroup', { name: group }).getByRole('radio', { name, exact: true })
+test('settings change the theme and persist', async ({ page, core }) => {
+  const toggle = (name: string) => page.getByRole('switch', { name })
 
   await page.getByRole('button', { name: 'Settings' }).click()
   await page.getByRole('radio', { name: 'Teal' }).check()
   await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(0, 128, 128)')
-  await option('LCD grid', 'On').check()
-  await expect(option('Frame blending', 'On')).toBeChecked()
-  await option('Frame blending', 'Off').check()
-  await page.getByRole('button', { name: 'Back' }).click()
-
+  await expect(toggle('LCD grid')).not.toBeChecked()
+  await toggle('LCD grid').check()
+  if (supportsFrameBlending(core)) {
+    await expect(toggle('Frame blending')).toBeChecked()
+    await toggle('Frame blending').uncheck()
+  } else {
+    await expect(toggle('Frame blending')).toHaveCount(0)
+  }
   const mute = page.getByRole('button', { name: 'Mute' })
   await mute.click()
   await expect(mute).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: 'Back' }).click()
 
   await page.reload()
   await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(0, 128, 128)')
   await expect(mute).toHaveAttribute('aria-pressed', 'true')
   await page.getByRole('button', { name: 'Settings' }).click()
-  await expect(option('Frame blending', 'Off')).toBeChecked()
-  await expect(option('LCD grid', 'On')).toBeChecked()
+  if (supportsFrameBlending(core)) await expect(toggle('Frame blending')).not.toBeChecked()
+  await expect(toggle('LCD grid')).toBeChecked()
   await page.getByRole('button', { name: 'Back' }).click()
   await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute(
     'href',
     /^data:image\/png/,
   )
+})
+
+test('switches turn over with a swipe', async ({ page }) => {
+  const rumble = page.getByRole('switch', { name: 'Rumble' })
+  const swipe = async (dx: number) => {
+    const box = await rumble.boundingBox()
+    if (!box) throw new Error('Rumble switch not visible')
+    const x = box.x + box.width / 2
+    const y = box.y + box.height / 2
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x + dx, y, { steps: 5 })
+    await page.mouse.up()
+  }
+
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await expect(rumble).toBeChecked()
+  // Right stays on, left turns it off (and the click that ends a swipe doesn't count).
+  await swipe(30)
+  await expect(rumble).toBeChecked()
+  await swipe(-30)
+  await expect(rumble).not.toBeChecked()
+  await swipe(-30)
+  await expect(rumble).not.toBeChecked()
+  await swipe(30)
+  await expect(rumble).toBeChecked()
+  // A click without a swipe turns it over.
+  await rumble.click()
+  await expect(rumble).not.toBeChecked()
 })
 
 test('menus work with the keyboard', async ({ page }) => {
@@ -283,17 +284,22 @@ test('menus work with the keyboard', async ({ page }) => {
   await page.keyboard.press('ArrowRight')
   await expect(page.getByRole('radio', { name: 'Pink' })).toBeChecked()
   await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(255, 20, 147)')
-  const lcd = page.getByRole('radiogroup', { name: 'LCD grid' })
+  const lcd = page.getByRole('switch', { name: 'LCD grid' })
   await page.keyboard.press('ArrowDown')
-  await expect(lcd.getByRole('radio', { name: 'Off' })).toBeFocused()
-  await page.keyboard.press('ArrowRight')
-  await expect(lcd.getByRole('radio', { name: 'On' })).toBeChecked()
+  await expect(lcd).toBeFocused()
+
+  // Space and Enter turn a switch over.
+  await page.keyboard.press('Space')
+  await expect(lcd).toBeChecked()
+  await page.keyboard.press('Enter')
+  await expect(lcd).not.toBeChecked()
 
   // Game keys aren't mapped to the joypad in menus.
   await page.keyboard.press('KeyX')
   await expect(screen(page)).toHaveAttribute('data-status', 'ready')
 
-  // Shift+Tab back to Back; Space presses it.
+  // Shift+Tab back to Back (past the colours and Mute); Space presses it.
+  await page.keyboard.press('Shift+Tab')
   await page.keyboard.press('Shift+Tab')
   await page.keyboard.press('Shift+Tab')
   await expect(page.getByRole('button', { name: 'Back' })).toBeFocused()
