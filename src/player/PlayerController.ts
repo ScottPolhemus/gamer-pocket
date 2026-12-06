@@ -103,7 +103,7 @@ export interface PlayerControllerOptions {
 const LAST_GAME_KEY = 'gamer-pocket:last-game'
 const NOTICE_MS = 4000
 /** While a game runs, it's saved after this long without a save. */
-const AUTOSAVE_MS = 30_000
+const AUTOSAVE_MS = 15_000
 
 const INITIAL_STATE: PlayerState = {
   status: 'idle',

@@ -97,7 +97,7 @@ test('restores the paused game after a reload', async ({ page }) => {
   await expectShade(page, SHADES.darkGray)
 })
 
-test('saves every 30 seconds while playing', async ({ page }) => {
+test('saves every 15 seconds while playing', async ({ page }) => {
   await page.clock.install()
   await page.reload()
   await addTestRom(page)
@@ -123,7 +123,7 @@ test('saves every 30 seconds while playing', async ({ page }) => {
     )
 
   expect(await savedAt()).toBeNull()
-  await page.clock.fastForward(29_000)
+  await page.clock.fastForward(14_000)
   await page.waitForTimeout(200)
   expect(await savedAt()).toBeNull()
   await page.clock.fastForward(1_000)
@@ -131,7 +131,7 @@ test('saves every 30 seconds while playing', async ({ page }) => {
   const first = await savedAt()
 
   // And again, a full interval after that.
-  await page.clock.fastForward(30_000)
+  await page.clock.fastForward(15_000)
   await expect.poll(savedAt).toBeGreaterThan(first ?? 0)
   await expect(screen(page)).toHaveAttribute('data-status', 'running')
 })
