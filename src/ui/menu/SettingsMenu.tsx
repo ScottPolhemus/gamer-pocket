@@ -1,9 +1,21 @@
+import { useSyncExternalStore } from 'react'
+
+import { CORE } from '../../config.ts'
+import { supportsRumble } from '../../emulator/types.ts'
+import { canVibrateDevice, hasGamepad, subscribeGamepads } from '../../input/rumbleSupport.ts'
 import { settingsStore, THEME_COLORS, useSettings } from '../../settings/settings.ts'
 import styles from './Menu.module.css'
 import { MenuView, MuteButton, Toggle } from './MenuView.tsx'
 
+/** Rumble can be felt: the core drives the motor, and something can shake. */
+function useRumbleAvailable(): boolean {
+  const gamepad = useSyncExternalStore(subscribeGamepads, hasGamepad)
+  return supportsRumble(CORE) && (gamepad || canVibrateDevice())
+}
+
 export function SettingsMenu({ onBack }: { onBack: () => void }) {
   const { color, screenFilter, rumble } = useSettings()
+  const rumbleAvailable = useRumbleAvailable()
   const colorLabel = THEME_COLORS.find(({ value }) => value === color)?.label
 
   return (
@@ -37,14 +49,16 @@ export function SettingsMenu({ onBack }: { onBack: () => void }) {
           settingsStore.update({ screenFilter: on ? 'lcd' : 'none' })
         }}
       />
-      <Toggle
-        label="Rumble"
-        checked={rumble}
-        onChange={(on) => {
-          settingsStore.update({ rumble: on })
-        }}
-        hint="Games with a rumble cartridge shake your gamepad, or your phone."
-      />
+      {rumbleAvailable && (
+        <Toggle
+          label="Rumble"
+          checked={rumble}
+          onChange={(on) => {
+            settingsStore.update({ rumble: on })
+          }}
+          hint="Games with a rumble cartridge shake your gamepad, or your phone."
+        />
+      )}
     </MenuView>
   )
 }

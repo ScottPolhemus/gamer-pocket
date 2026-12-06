@@ -1,3 +1,4 @@
+import { supportsRumble } from '../../src/emulator/types.ts'
 import { makeTestRom } from '../fixtures/testRom.ts'
 import {
   addTestRom,
@@ -272,10 +273,10 @@ test('settings change the theme and persist', async ({ page }) => {
 })
 
 test('switches turn over with a swipe', async ({ page }) => {
-  const rumble = page.getByRole('switch', { name: 'Rumble' })
+  const lcd = page.getByRole('switch', { name: 'LCD grid' })
   const swipe = async (dx: number) => {
-    const box = await rumble.boundingBox()
-    if (!box) throw new Error('Rumble switch not visible')
+    const box = await lcd.boundingBox()
+    if (!box) throw new Error('LCD grid switch not visible')
     const x = box.x + box.width / 2
     const y = box.y + box.height / 2
     await page.mouse.move(x, y)
@@ -285,19 +286,50 @@ test('switches turn over with a swipe', async ({ page }) => {
   }
 
   await page.getByRole('button', { name: 'Settings' }).click()
-  await expect(rumble).toBeChecked()
-  // Right stays on, left turns it off (and the click that ends a swipe doesn't count).
-  await swipe(30)
-  await expect(rumble).toBeChecked()
+  await expect(lcd).not.toBeChecked()
+  // Left stays off, right turns it on (and the click that ends a swipe doesn't count).
   await swipe(-30)
-  await expect(rumble).not.toBeChecked()
-  await swipe(-30)
-  await expect(rumble).not.toBeChecked()
+  await expect(lcd).not.toBeChecked()
   await swipe(30)
-  await expect(rumble).toBeChecked()
+  await expect(lcd).toBeChecked()
+  await swipe(30)
+  await expect(lcd).toBeChecked()
+  await swipe(-30)
+  await expect(lcd).not.toBeChecked()
   // A click without a swipe turns it over.
-  await rumble.click()
-  await expect(rumble).not.toBeChecked()
+  await lcd.click()
+  await expect(lcd).toBeChecked()
+})
+
+test('the Rumble setting shows only where rumble can be felt', async ({ page, core, isMobile }) => {
+  const rumble = page.getByRole('switch', { name: 'Rumble' })
+  const canRumble = supportsRumble(core)
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await expect(page.getByRole('switch', { name: 'LCD grid' })).toBeVisible()
+
+  // Phones vibrate themselves (Pixel 7 here); desktops don't.
+  await expect(rumble).toHaveCount(canRumble && isMobile ? 1 : 0)
+  if (isMobile) return
+
+  // A gamepad connecting shows it, and disconnecting hides it again.
+  const setGamepad = (connected: boolean) =>
+    page.evaluate((connected) => {
+      const pad = {
+        id: 'Test pad',
+        index: 0,
+        connected: true,
+        mapping: 'standard',
+        timestamp: 0,
+        axes: [0, 0, 0, 0],
+        buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })),
+      }
+      navigator.getGamepads = () => (connected ? [pad as unknown as Gamepad] : [])
+      window.dispatchEvent(new Event(connected ? 'gamepadconnected' : 'gamepaddisconnected'))
+    }, connected)
+  await setGamepad(true)
+  await expect(rumble).toHaveCount(canRumble ? 1 : 0)
+  await setGamepad(false)
+  await expect(rumble).toHaveCount(0)
 })
 
 test('menus work with the keyboard', async ({ page }) => {

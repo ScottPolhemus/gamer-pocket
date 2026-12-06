@@ -64,9 +64,13 @@ that supports it (the Gamepad API's dual-rumble effect, in Chromium-based
 browsers and Safari), at the strength the game runs the motor. With no such
 gamepad, the device vibrates instead where the browser allows it (Android);
 its motor can't vary its strength, so weaker rumbles are shorter pulses. The
-motor stops whenever the game is paused or hidden. Settings turns rumble off.
-The binjgb core doesn't emulate the motor, so rumble needs SameBoy (the
-default) or mGBA.
+motor stops whenever the game is paused or hidden. The binjgb core doesn't
+emulate the motor, so rumble needs SameBoy (the default) or mGBA.
+
+Settings has a switch to turn rumble off, shown only where rumble can be
+felt: while a gamepad is connected, or on a touch device with the Vibration
+API (desktop Chrome has the API but no motor, so it doesn't count). It's
+hidden in builds with binjgb.
 
 ### Keyboard
 
