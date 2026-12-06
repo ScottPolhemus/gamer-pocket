@@ -3,6 +3,9 @@ import { describe, expect, it } from 'vitest'
 import {
   accelerometerReading,
   attitudeFromUp,
+  gravityAgreement,
+  motionReading,
+  STANDARD_GRAVITY,
   toScreenFrame,
   upFromOrientation,
   type Vec3,
@@ -61,5 +64,24 @@ describe('accelerometerReading', () => {
   it('wraps rolls past upside down', () => {
     const { x } = accelerometerReading({ roll: -3, pitch: 0 }, { roll: 3, pitch: 0 })
     expect(x).toBeCloseTo(-Math.sin(2 * Math.PI - 6), 6)
+  })
+})
+
+describe('gravityAgreement', () => {
+  const up = upFromOrientation(45, 0)
+  const g = STANDARD_GRAVITY
+
+  it('is 1 at rest for browsers that follow the spec, -1 for inverted ones', () => {
+    const [x, y, z] = up
+    expect(gravityAgreement([x * g, y * g, z * g], up)).toBeCloseTo(1, 6)
+    expect(gravityAgreement([-x * g, -y * g, -z * g], up)).toBeCloseTo(-1, 6)
+  })
+})
+
+describe('motionReading', () => {
+  it('adds movement in g, with the same axes as tilt', () => {
+    const { x, y } = motionReading([STANDARD_GRAVITY, 2 * STANDARD_GRAVITY, 5])
+    expect(x).toBeCloseTo(1, 6)
+    expect(y).toBeCloseTo(-2, 6)
   })
 })

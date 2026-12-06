@@ -46,6 +46,65 @@ test('tilting the device tilts the cartridge', async ({ page }) => {
   await expectShade(page, SHADES.white)
 })
 
+/** Dispatches a DeviceMotionEvent (m/s², device axes). */
+function move(
+  page: Page,
+  acceleration: [number, number, number],
+  withGravity: [number, number, number],
+): Promise<void> {
+  return page.evaluate(
+    ([[x, y, z], [gx, gy, gz]]) => {
+      window.dispatchEvent(
+        new DeviceMotionEvent('devicemotion', {
+          acceleration: { x, y, z },
+          accelerationIncludingGravity: { x: gx, y: gy, z: gz },
+          interval: 16,
+        }),
+      )
+    },
+    [acceleration, withGravity] as const,
+  )
+}
+
+const G = 9.80665
+/** Gravity's reading when held at 45° (beta), as the spec defines it. */
+const HELD_AT_45: [number, number, number] = [0, G * Math.SQRT1_2, G * Math.SQRT1_2]
+
+test('moving the device registers, like flicking the cartridge', async ({ page }) => {
+  await startTiltGame(page)
+  await tilt(page, 45, 0)
+  // Pushed right at 1 g: what a flick feels like, not a tilt.
+  await move(page, [G, 0, 0], HELD_AT_45)
+  await expectShade(page, SHADES.white)
+  await move(page, [0, 0, 0], HELD_AT_45)
+  await expectShade(page, SHADES.lightGray)
+})
+
+test('device motion read the other way round (older iOS) is detected', async ({ page }) => {
+  await startTiltGame(page)
+  await tilt(page, 45, 0)
+  const inverted = HELD_AT_45.map((v) => -v) as [number, number, number]
+  await move(page, [-G, 0, 0], inverted)
+  await expectShade(page, SHADES.white)
+})
+
+test('tilt sensitivity scales the reading', async ({ page }) => {
+  await startTiltGame(page)
+  // Left side lowered by asin(0.25): x = 0.25 shows dark gray, 0.5 white.
+  const angle = (Math.asin(0.25) * 180) / Math.PI
+  await tilt(page, 45, 0)
+  await tilt(page, 45, -angle)
+  await expectShade(page, SHADES.darkGray)
+
+  await tapScreen(page)
+  await page.getByRole('combobox', { name: 'Tilt sensitivity' }).selectOption('Tilt: max')
+  await tapScreen(page)
+  await expect(screen(page)).toHaveAttribute('data-status', 'running')
+  await tilt(page, 45, 0) // Level again (resuming recentres)
+  await tilt(page, 45, -angle)
+  await expectShade(page, SHADES.white)
+})
+
 test('without a tilt sensor, the mouse tilts the cartridge', async ({ page, isMobile }) => {
   test.skip(isMobile, 'Needs a mouse')
   await startTiltGame(page)

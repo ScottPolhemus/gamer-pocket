@@ -32,8 +32,11 @@ Games with a tilt sensor or camera in the cartridge always run on SameBoy,
 whichever core is selected; the printer is only available on SameBoy.
 
 - **Tilt.** The pose the device is in when play starts or resumes counts as
-  level, so hold it comfortably and pause/resume to recentre. On iOS the
-  first tap on Start or Resume asks for motion access.
+  level, so hold it comfortably and pause/resume to recentre. Moving the
+  device counts as well as tilting it, as on the real cartridge, so quick
+  flicks register (Kirby jumps when flicked toward you). The pause menu sets
+  the tilt sensitivity (low, normal, high or max) for games that need large
+  tilts. On iOS the first tap on Start or Resume asks for motion access.
 - **Camera.** The camera is on only while the game is playing; pausing turns
   it off. The pause menu picks the front camera (mirrored, the default), the
   back camera, or none (the sensor then sees noise, as SameBoy does with no
@@ -184,7 +187,9 @@ To add a core, implement `EmulatorCore`, add it to `CORES` in
 ### Accessories
 
 `src/sensors/` turns device sensors into accessory input on the main thread:
-`TiltSensor` (DeviceOrientationEvent, with the maths in `tilt.ts`) and
+`TiltSensor` (DeviceOrientationEvent for tilt plus DeviceMotionEvent for
+movement, whose sign convention is detected against the orientation since
+older iOS Safari inverts it; the maths is in `tilt.ts`) and
 `CameraFeed` (getUserMedia, cropped and reduced to the camera's 128×112
 luminance). `PlayerController` starts them only while a game whose cartridge
 has the sensor is running and visible, and they reach the worker as

@@ -31,6 +31,7 @@ try {
   const sensors = new Sensors({
     emulator,
     camera: () => settingsStore.get().camera,
+    tiltSensitivity: () => settingsStore.get().tiltSensitivity,
     onNotice: (message) => {
       controller.showNotice(message)
     },

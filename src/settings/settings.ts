@@ -31,6 +31,15 @@ export const CAMERA_SOURCES = [
 ] as const
 export type CameraSource = (typeof CAMERA_SOURCES)[number]['value']
 
+/** Scales tilt cartridges' accelerometer reading (1 = like the real cartridge). */
+export const TILT_SENSITIVITIES = [
+  { label: 'Tilt: low', value: 0.75 },
+  { label: 'Tilt: normal', value: 1 },
+  { label: 'Tilt: high', value: 1.5 },
+  { label: 'Tilt: max', value: 2 },
+] as const
+export type TiltSensitivity = (typeof TILT_SENSITIVITIES)[number]['value']
+
 export interface Settings {
   color: ThemeColor
   screenFilter: ScreenFilter
@@ -38,6 +47,7 @@ export interface Settings {
   /** The emulator core new games start on. */
   core: CoreId
   camera: CameraSource
+  tiltSensitivity: TiltSensitivity
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -46,6 +56,7 @@ export const DEFAULT_SETTINGS: Settings = {
   muted: false,
   core: DEFAULT_CORE,
   camera: 'user',
+  tiltSensitivity: 1,
 }
 
 const STORAGE_KEY = 'gamer-pocket:settings'
@@ -65,6 +76,9 @@ function parse(raw: string | null): Settings {
     if (isCoreId(stored.core)) settings.core = stored.core
     if (CAMERA_SOURCES.some((c) => c.value === stored.camera)) {
       settings.camera = stored.camera as CameraSource
+    }
+    if (TILT_SENSITIVITIES.some((t) => t.value === stored.tiltSensitivity)) {
+      settings.tiltSensitivity = stored.tiltSensitivity as TiltSensitivity
     }
   } catch {
     // Fall back to defaults.

@@ -66,3 +66,29 @@ export function accelerometerReading(
 function wrapAngle(angle: number): number {
   return Math.atan2(Math.sin(angle), Math.cos(angle))
 }
+
+/** m/s² per g. */
+export const STANDARD_GRAVITY = 9.80665
+
+/**
+ * How well a DeviceMotionEvent's accelerationIncludingGravity (m/s²) agrees
+ * with the "up" vector from the device's orientation: about 1 when the
+ * browser follows the spec (at rest the reading points up), about -1 when
+ * its axes are inverted, as older iOS Safari's are. Averaged over readings,
+ * its sign says which way to read DeviceMotionEvent.
+ */
+export function gravityAgreement([ax, ay, az]: Vec3, [ux, uy, uz]: Vec3): number {
+  return (ax * ux + ay * uy + az * uz) / STANDARD_GRAVITY
+}
+
+/**
+ * What the device's own movement adds to the MBC7 reading, in g, for an
+ * acceleration in the screen's frame (m/s², spec convention). A real
+ * cartridge's accelerometer feels movement as well as tilt: flicking the
+ * Game Boy is how Kirby Tilt 'n' Tumble jumps. Axes as in
+ * accelerometerReading (SameBoy's iOS app adds CoreMotion's user
+ * acceleration the same way).
+ */
+export function motionReading([x, y]: Vec3): { x: number; y: number } {
+  return { x: x / STANDARD_GRAVITY, y: -y / STANDARD_GRAVITY }
+}
