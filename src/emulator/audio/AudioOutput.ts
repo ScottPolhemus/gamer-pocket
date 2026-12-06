@@ -71,7 +71,17 @@ export class AudioOutput {
   }
 
   setVolume(volume: number): void {
-    this.gain.gain.setTargetAtTime(volume, this.context.currentTime, 0.015)
+    const { gain } = this.gain
+    const now = this.context.currentTime
+    gain.cancelScheduledValues(now)
+    if (this.context.state === 'running') {
+      // Fade briefly to avoid a click.
+      gain.setTargetAtTime(volume, now, 0.015)
+    } else {
+      // The clock is frozen while suspended (e.g. paused), so a fade would only
+      // play out after resuming, letting a burst of sound through. Jump instead.
+      gain.setValueAtTime(volume, now)
+    }
   }
 
   /** Starts or stops the audio clock (stopping saves power while paused). */

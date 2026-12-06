@@ -321,8 +321,30 @@ test('plays audio, and mute silences it', async ({ page }) => {
 
   await tapScreen(page)
   await page.getByRole('button', { name: 'Mute' }).click()
+  // Watch the output from the moment of resuming: no sound may leak out. The
+  // analyser still holds audio from before pausing, so only look at the latest
+  // render quantum, once the (frozen while suspended) clock has moved on.
+  await page.evaluate(() => {
+    const w = window as unknown as { analyser: AnalyserNode; peak: number }
+    const { analyser } = w
+    const data = new Float32Array(analyser.fftSize)
+    const latest = data.subarray(data.length - 128)
+    const start = analyser.context.currentTime
+    w.peak = 0
+    const sample = () => {
+      if (analyser.context.currentTime > start) {
+        analyser.getFloatTimeDomainData(data)
+        w.peak = Math.max(w.peak, Math.max(...latest) - Math.min(...latest))
+      }
+      setTimeout(sample, 2)
+    }
+    sample()
+  })
   await resume(page)
-  await expect.poll(level).toBeLessThan(0.001)
+  await page.waitForTimeout(500)
+  expect(await page.evaluate(() => (window as unknown as { peak: number }).peak)).toBeLessThan(
+    0.001,
+  )
 })
 
 test('imports games and saves from the previous version', async ({ page }) => {
