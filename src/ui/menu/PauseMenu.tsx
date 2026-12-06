@@ -46,7 +46,7 @@ export function PauseMenu({ onNavigate }: { onNavigate: (page: MenuPage) => void
         <Tile icon="restart" label="Restart" onClick={() => void controller.restart()} />
         {game && (
           <Tile
-            icon="quill"
+            icon="write"
             label="Manage Save"
             opens="save"
             onClick={() => {

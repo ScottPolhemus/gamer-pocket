@@ -15,9 +15,9 @@ const PATHS = {
     'M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z',
   // Drawn for this app; filled even-odd, so inner shapes cut holes.
   // A parchment sheet curved into a backwards S, curling back at the top
-  // and forward at the bottom, with a quill beside it. Projected from a 3D
+  // and forward at the bottom, with a fountain pen writing on it. Projected from a 3D
   // model; the undersides of the curls are drawn lighter.
-  quill: [
+  write: [
     // the underside of the top curl, curling back
     {
       d: 'M13.5 6.46L12.97 6.37L12.6 6.41L12.23 6.52L11.88 6.71L11.56 6.96L11.27 7.27L11.02 7.64L10.74 8.25L10.63 8.69L10.59 9.13L10.64 9.78L10.75 10.18L10.92 10.55L1.34 7.7L1.1 7.14L1 6.5L1.05 5.84L1.23 5.19L1.55 4.6L1.97 4.11L2.47 3.76L2.83 3.61L3.2 3.53L3.56 3.54L3.91 3.61Z',
@@ -30,8 +30,9 @@ const PATHS = {
       d: 'M18.73 19.26L18.9 19.63L19 20.25L18.97 20.69L18.77 21.32L18.55 21.7L18.11 22.15L17.77 22.35L17.23 22.47L16.87 22.44L7.28 19.59L7.64 19.63L8.18 19.5L8.68 19.17L9.08 18.67L9.27 18.27L9.41 17.62L9.36 16.98L9.14 16.42Z',
       opacity: 0.45,
     },
-    // the quill
-    'M11.5 13L13.64 11.63L14.36 10.91C16.78 10.58 19.42 8.82 20.9 7.01L19.97 6.95L21.45 6.02C22.34 4.59 22.72 2.88 22.5 2C21.18 2.33 19.75 3.1 18.32 4.42L17.88 5.52L17.39 5.25C15.79 6.84 14.36 8.71 13.59 10.14L12.88 10.86ZM14.4 9.85L21.18 3.43L21.34 3.6L14.65 10.1Z',
+    // a fountain pen: a large nib with sharp shoulders, slit and breather
+    // hole, a waisted grip, trim band and a tapering barrel
+    'M11.5 13C12.85 11.71 14.52 11.63 15.63 10.86L16.15 9.62L14.88 8.35L13.64 8.88C12.88 9.98 12.79 11.65 11.5 13ZM11.76 12.6L13.85 10.51L13.99 10.65L11.9 12.74ZM14.2 10.3m-0.23 0.23a0.33 0.33 0 1 0 0.46 -0.46a0.33 0.33 0 1 0 -0.46 0.46ZM15.24 8.11C15.73 7.67 16.06 7.23 16.39 6.68L17.82 8.11C17.27 8.44 16.84 8.77 16.39 9.26ZM16.66 6.34L17.02 5.92L18.58 7.48L18.16 7.84ZM17.3 5.6C18.11 4.65 19.16 3.72 20.19 2.99C21.36 2.18 22.25 1.75 22.5 2C22.75 2.25 22.32 3.14 21.51 4.31C20.78 5.34 19.85 6.39 18.9 7.2Z',
   ],
   // A Game Boy cartridge: grip ridges, the embossed logo, the label
   // recess and the arrow below it.
