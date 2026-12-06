@@ -1,3 +1,4 @@
+import { findPalette } from '../../settings/palettes.ts'
 import {
   CAMERA_SOURCES,
   settingsStore,
@@ -12,8 +13,8 @@ import { IconButton, MenuView, MuteButton, Tile } from './MenuView.tsx'
 
 export function PauseMenu({ onNavigate }: { onNavigate: (page: MenuPage) => void }) {
   const { controller } = usePlayerServices()
-  const { game, sensor, printouts } = usePlayerState()
-  const { camera, tiltSensitivity } = useSettings()
+  const { game, sensor, monochrome, printouts } = usePlayerState()
+  const { camera, tiltSensitivity, palette } = useSettings()
 
   const cameraIndex = CAMERA_SOURCES.findIndex(({ value }) => value === camera)
   const nextCamera = CAMERA_SOURCES[(cameraIndex + 1) % CAMERA_SOURCES.length] ?? CAMERA_SOURCES[0]
@@ -69,6 +70,18 @@ export function PauseMenu({ onNavigate }: { onNavigate: (page: MenuPage) => void
           opens="library"
           onClick={() => void controller.changeGame()}
         />
+        {monochrome && (
+          // Game Boy Color games choose their own colours.
+          <Tile
+            icon="palette"
+            label="Palette"
+            value={findPalette(palette).label}
+            opens="palette"
+            onClick={() => {
+              onNavigate('palette')
+            }}
+          />
+        )}
         {sensor === 'camera' && (
           // Cycles through the cameras; the camera is off until play resumes.
           <Tile

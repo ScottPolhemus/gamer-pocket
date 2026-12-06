@@ -20,6 +20,7 @@
 #include <mgba/internal/defines.h>
 #include <mgba/internal/gb/gb.h>
 #include <mgba/internal/gb/input.h>
+#include <mgba/internal/gb/io.h>
 #include <mgba/internal/gb/mbc.h>
 #include "gb/mbc/mbc-private.h" /* _GBMBCLatchRTC */
 #include <mgba/internal/gb/renderers/cache-set.h>
@@ -141,6 +142,32 @@ EXPORT(gp_rumble) double gp_rumble(void) { return s_rumble_level; }
 
 static struct GB* board(void) { return (struct GB*)s_core->board; }
 
+/*
+ * The colours of original Game Boy games (see gp_set_palette): background,
+ * then object palettes 0 and 1, each from shade 0 (lightest) to 3, as
+ * 0xRRGGBB. Kept across games; the default is mGBA's own grey.
+ */
+static uint32_t s_palette[12] = {
+    0xFFFFFF, 0xAAAAAA, 0x555555, 0x000000,
+    0xFFFFFF, 0xAAAAAA, 0x555555, 0x000000,
+    0xFFFFFF, 0xAAAAAA, 0x555555, 0x000000,
+};
+
+/*
+ * mGBA keeps the colours in dmgPalette and copies the shades BGP, OBP0 and
+ * OBP1 pick into the renderer's palette when they're written (and restores
+ * that from save states): rewriting them applies new colours at once.
+ */
+static void apply_palette(void) {
+  if (!s_core) return;
+  struct GB* gb = board();
+  for (unsigned i = 0; i < 12; ++i) GBVideoSetPalette(&gb->video, i, s_palette[i]);
+  if (gb->model >= GB_MODEL_SGB) return; /* Game Boy Color games use their own. */
+  GBVideoWritePalette(&gb->video, GB_REG_BGP, gb->memory.io[GB_REG_BGP]);
+  GBVideoWritePalette(&gb->video, GB_REG_OBP0, gb->memory.io[GB_REG_OBP0]);
+  GBVideoWritePalette(&gb->video, GB_REG_OBP1, gb->memory.io[GB_REG_OBP1]);
+}
+
 EXPORT(gp_malloc) void* gp_malloc(size_t size) { return malloc(size); }
 EXPORT(gp_free) void gp_free(void* ptr) { free(ptr); }
 
@@ -198,6 +225,7 @@ int gp_new(void* rom, size_t rom_size, uint32_t audio_frequency, uint32_t audio_
   s_sram_dirty = 0;
 
   core->reset(core);
+  apply_palette();
   core->setKeys(core, 0);
   s_cycles = 0;
   s_last_cycles = current_cycles();
@@ -283,6 +311,15 @@ EXPORT(gp_frame_buffer) void* gp_frame_buffer(void) {
     s_frame_buffer[i] |= 0xFF000000u;
   }
   return s_frame_buffer;
+}
+
+/*
+ * Sets the colours of original Game Boy games, for this game and later ones:
+ * 12 0xRRGGBB colours, as s_palette. Game Boy Color games ignore them.
+ */
+EXPORT(gp_set_palette) void gp_set_palette(const uint32_t* colors) {
+  memcpy(s_palette, colors, sizeof(s_palette));
+  apply_palette();
 }
 
 EXPORT(gp_audio_out) float* gp_audio_out(void) { return s_audio_out; }
@@ -421,6 +458,8 @@ EXPORT(gp_state_read) int gp_state_read(void* src, size_t size) {
   memcpy(board()->memory.sram, (uint8_t*)src + core_size, board()->sramSize);
   /* The state carries its own timing; keep this clock monotonic. */
   s_last_cycles = current_cycles();
+  /* The state carries the colours it was saved with, too. */
+  apply_palette();
   return 0;
 }
 

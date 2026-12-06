@@ -1,4 +1,4 @@
-import type { CoreId, PrintedStrip } from './types.ts'
+import type { CoreId, DmgPalette, PrintedStrip } from './types.ts'
 
 /**
  * Message protocol between the main thread (EmulatorHost) and the emulator
@@ -57,6 +57,8 @@ export interface WorkerNotifications {
   setCameraImage: { pixels: Uint8Array<ArrayBuffer> | null }
   /** See EmulatorCore.setFrameBlending; applies to cores loaded later too. */
   setFrameBlending: { enabled: boolean }
+  /** See EmulatorCore.setPalette; applies to cores loaded later too. */
+  setPalette: { colors: DmgPalette }
 }
 
 export type WorkerEvent =

@@ -139,6 +139,39 @@ static uint32_t rgb_encode(GB_gameboy_t* gb, uint8_t r, uint8_t g, uint8_t b) {
   return 0xFF000000u | ((uint32_t)b << 16) | ((uint32_t)g << 8) | r;
 }
 
+/*
+ * The colours of original Game Boy games (see gp_set_palette): background,
+ * then object palettes 0 and 1, each from shade 0 (lightest) to 3, as
+ * 0xRRGGBB. Kept across games; the default is SameBoy's own grey.
+ */
+static uint32_t s_palette[12] = {
+    0xFFFFFF, 0xAAAAAA, 0x555555, 0x000000,
+    0xFFFFFF, 0xAAAAAA, 0x555555, 0x000000,
+    0xFFFFFF, 0xAAAAAA, 0x555555, 0x000000,
+};
+
+static uint32_t encode_rrggbb(uint32_t color) {
+  return rgb_encode(s_gb, color >> 16, (color >> 8) & 0xFF, color & 0xFF);
+}
+
+/*
+ * Applies s_palette to a game running on the DMG model. SameBoy's own DMG
+ * palette is a single one for background and objects, which it rebuilds on
+ * reset and whenever the rgb encode callback is set (as after loading a
+ * state): this replaces it after each. (BGP, OBP0 and OBP1 pick shades from
+ * these colours as each pixel is drawn.)
+ */
+static void apply_palette(void) {
+  if (!s_gb || GB_is_cgb(s_gb)) return;
+  for (int i = 0; i < 4; ++i) {
+    s_gb->background_palettes_rgb[i] = encode_rrggbb(s_palette[i]);
+    s_gb->object_palettes_rgb[i] = encode_rrggbb(s_palette[4 + i]);
+    s_gb->object_palettes_rgb[4 + i] = encode_rrggbb(s_palette[8 + i]);
+  }
+  /* The LCD switched off shows the lightest background shade. */
+  s_gb->background_palettes_rgb[4] = s_gb->background_palettes_rgb[0];
+}
+
 /* Blends s_frame_buffer (just completed) with s_previous into s_blended. */
 static void blend_frame(void) {
   const uint8_t* current = (const uint8_t*)s_frame_buffer;
@@ -314,6 +347,7 @@ int gp_new(void* rom, size_t rom_size, uint32_t audio_frequency, uint32_t audio_
   GB_apu_set_sample_callback(s_gb, on_sample);
 
   GB_reset(s_gb);
+  apply_palette();
   s_ticks8 = 0;
   /* Rumble cartridges (MBC5 + RUMBLE) only; SameBoy can also make it up
    * from the sound of other games, which isn't wanted here. */
@@ -455,6 +489,15 @@ EXPORT(gp_set_frame_blending) int gp_set_frame_blending(int enabled) {
   return 0;
 }
 
+/*
+ * Sets the colours of original Game Boy games, for this game and later ones:
+ * 12 0xRRGGBB colours, as s_palette. Game Boy Color games ignore them.
+ */
+EXPORT(gp_set_palette) void gp_set_palette(const uint32_t* colors) {
+  memcpy(s_palette, colors, sizeof(s_palette));
+  apply_palette();
+}
+
 /* Interleaved stereo float32 output buffer filled by gp_audio_take. */
 EXPORT(gp_audio_out) float* gp_audio_out(void) { return s_audio_out; }
 
@@ -521,5 +564,6 @@ EXPORT(gp_state_read) int gp_state_read(void* src, size_t size) {
   s_have_previous = false;
   /* A loaded state leaves the DMG colours unset (black): rebuild them. */
   GB_set_rgb_encode_callback(s_gb, rgb_encode);
+  apply_palette();
   return 0;
 }

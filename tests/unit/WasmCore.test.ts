@@ -166,6 +166,38 @@ describe.each(CORES)('WasmCore ($id)', ({ id, module }) => {
     expect(firstPixel(core)).toEqual(shade(170))
   })
 
+  it('shows original Game Boy games in the palette set', () => {
+    // Shades 0 (lightest) to 3; channels in steps of 16, as mGBA keeps 5 bits.
+    const sepia = [0xf0d0a0, 0xc09060, 0x806040, 0x302010]
+    const teal = [0xa0f0e0, 0x60c0b0, 0x408070, 0x103020]
+    const color = (rgb: number) => [rgb >> 16, (rgb >> 8) & 0xff, rgb & 0xff, 256]
+
+    // Takes effect while a game runs...
+    core.advance(STARTUP_SECONDS)
+    core.setPalette([...sepia, ...teal, ...teal])
+    core.advance(FRAME_SECONDS * 2)
+    expect(firstPixel(core)).toEqual(color(0xf0d0a0))
+    core.setButtons(BUTTON_BITS.a) // BGP = 1: shade 1
+    core.advance(FRAME_SECONDS * 3)
+    expect(firstPixel(core)).toEqual(color(0xc09060))
+
+    // ...over the colours a save state was made with...
+    const state = core.saveState()
+    core.setPalette([...teal, ...sepia, ...sepia])
+    core.loadState(state)
+    core.advance(FRAME_SECONDS * 2)
+    expect(firstPixel(core)).toEqual(color(0x60c0b0))
+
+    // ...and for games loaded later.
+    core.loadRom(makeTestRom())
+    core.advance(STARTUP_SECONDS)
+    expect(firstPixel(core)).toEqual(color(0xa0f0e0))
+
+    expect(() => {
+      core.setPalette(sepia)
+    }).toThrow()
+  })
+
   it('rejects invalid state', () => {
     expect(() => {
       core.loadState(new Uint8Array(10))

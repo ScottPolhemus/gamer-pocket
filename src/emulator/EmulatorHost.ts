@@ -8,7 +8,13 @@ import type {
   WorkerEvent,
   WorkerMethods,
 } from './protocol.ts'
-import { SCREEN_HEIGHT, SCREEN_WIDTH, type CoreId, type PrintedStrip } from './types.ts'
+import {
+  SCREEN_HEIGHT,
+  SCREEN_WIDTH,
+  type CoreId,
+  type DmgPalette,
+  type PrintedStrip,
+} from './types.ts'
 
 type Result<M extends MethodName> = Awaited<ReturnType<WorkerMethods[M]>>
 
@@ -160,6 +166,11 @@ export class EmulatorHost {
   /** See EmulatorCore.setFrameBlending. */
   setFrameBlending(enabled: boolean): void {
     this.post({ kind: 'notify', method: 'setFrameBlending', params: { enabled } })
+  }
+
+  /** See EmulatorCore.setPalette. */
+  setPalette(colors: DmgPalette): void {
+    this.post({ kind: 'notify', method: 'setPalette', params: { colors } })
   }
 
   setVolume(volume: number): void {

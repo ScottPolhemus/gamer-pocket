@@ -63,6 +63,12 @@ export async function resume(page: Page): Promise<void> {
 
 /** Grey level at the centre of the emulator screen (rendered by the worker). */
 export async function screenShade(page: Page): Promise<number> {
+  const [red] = await screenColor(page)
+  return red
+}
+
+/** [red, green, blue] at the centre of the emulator screen. */
+export async function screenColor(page: Page): Promise<[number, number, number]> {
   const canvas = screen(page).locator('canvas')
   const png = await canvas.screenshot({ animations: 'disabled' })
   return page.evaluate(async (base64) => {
@@ -72,8 +78,8 @@ export async function screenShade(page: Page): Promise<number> {
     const ctx = canvas.getContext('2d')
     if (!ctx) throw new Error('No 2D context')
     ctx.drawImage(bitmap, 0, 0)
-    const [r = 0] = ctx.getImageData(bitmap.width >> 1, bitmap.height >> 1, 1, 1).data
-    return r
+    const [r = 0, g = 0, b = 0] = ctx.getImageData(bitmap.width >> 1, bitmap.height >> 1, 1, 1).data
+    return [r, g, b] as [number, number, number]
   }, png.toString('base64'))
 }
 

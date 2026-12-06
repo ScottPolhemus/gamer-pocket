@@ -2,9 +2,11 @@ import { parseCartridgeHeader } from '../cartridge.ts'
 import {
   CAMERA_HEIGHT,
   CAMERA_WIDTH,
+  DMG_PALETTE_LENGTH,
   SCREEN_HEIGHT,
   SCREEN_WIDTH,
   type CoreId,
+  type DmgPalette,
   type EmulatorCore,
   type PrintedStrip,
 } from '../types.ts'
@@ -33,6 +35,8 @@ interface CoreExports {
   gp_state_size(): number
   gp_state_write(dst: number, size: number): number
   gp_state_read(src: number, size: number): number
+  /** DMG_PALETTE_LENGTH 0xRRGGBB colours (see DmgPalette). */
+  gp_set_palette(colors: number): void
   /** SameBoy and mGBA: the wall-clock time their real-time clocks follow. */
   gp_set_time?(unixSeconds: number): void
   /** SameBoy: accessories (see native/sameboy_wrapper.c). */
@@ -218,6 +222,18 @@ export class WasmCore implements EmulatorCore {
   setFrameBlending(enabled: boolean): void {
     // Fails (staying off) only if out of memory.
     this.wasm.gp_set_frame_blending?.(enabled ? 1 : 0)
+  }
+
+  setPalette(colors: DmgPalette): void {
+    if (colors.length !== DMG_PALETTE_LENGTH) {
+      throw new Error(`A palette has ${String(DMG_PALETTE_LENGTH)} colours`)
+    }
+    const size = DMG_PALETTE_LENGTH * Uint32Array.BYTES_PER_ELEMENT
+    this.withBuffer(size, (ptr) => {
+      // Little-endian, as wasm is; malloc aligns to at least 4 bytes.
+      new Uint32Array(this.wasm.memory.buffer, ptr, DMG_PALETTE_LENGTH).set(colors)
+      this.wasm.gp_set_palette(ptr)
+    })
   }
 
   get saveRamSize(): number {

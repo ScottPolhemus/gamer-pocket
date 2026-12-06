@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from 'react'
 
+import { DEFAULT_PALETTE, isPaletteId, type PaletteId } from './palettes.ts'
+
 export const THEME_COLORS = [
   { label: 'Purple', value: 'rebeccapurple' },
   { label: 'Pink', value: 'deeppink' },
@@ -46,6 +48,8 @@ export interface Settings {
   tiltSensitivity: TiltSensitivity
   /** Rumble cartridges shake the gamepad (or the device). */
   rumble: boolean
+  /** The colours original Game Boy games are shown in. */
+  palette: PaletteId
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -55,6 +59,7 @@ export const DEFAULT_SETTINGS: Settings = {
   camera: 'user',
   tiltSensitivity: 1,
   rumble: true,
+  palette: DEFAULT_PALETTE,
 }
 
 const STORAGE_KEY = 'gamer-pocket:settings'
@@ -72,6 +77,7 @@ function parse(raw: string | null): Settings {
     }
     if (typeof stored.muted === 'boolean') settings.muted = stored.muted
     if (typeof stored.rumble === 'boolean') settings.rumble = stored.rumble
+    if (isPaletteId(stored.palette)) settings.palette = stored.palette
     if (CAMERA_SOURCES.some((c) => c.value === stored.camera)) {
       settings.camera = stored.camera as CameraSource
     }

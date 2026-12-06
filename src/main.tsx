@@ -10,6 +10,7 @@ import { GameLibrary } from './player/GameLibrary.ts'
 import { migrateLegacyData } from './player/legacyMigration.ts'
 import { PlayerController } from './player/PlayerController.ts'
 import { Sensors } from './sensors/Sensors.ts'
+import { findPalette } from './settings/palettes.ts'
 import { settingsStore } from './settings/settings.ts'
 import { App } from './ui/App.tsx'
 import './ui/index.css'
@@ -48,6 +49,15 @@ try {
   })
   // Applies to every game loaded from now on.
   controller.setFrameBlending(FRAME_BLENDING)
+  // The colours of original Game Boy games, kept up to date with the setting.
+  let palette = settingsStore.get().palette
+  controller.setPalette(findPalette(palette).colors)
+  settingsStore.subscribe(() => {
+    const next = settingsStore.get().palette
+    if (next === palette) return
+    palette = next
+    controller.setPalette(findPalette(palette).colors)
+  })
   const input = new GameInput(
     (mask) => {
       controller.setButtons(mask)

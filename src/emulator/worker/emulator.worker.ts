@@ -4,7 +4,7 @@
  * OffscreenCanvas and streams audio straight to the audio worklet, so that
  * main-thread work (React, input handling) never stalls emulation.
  */
-import type { CoreId, EmulatorCore } from '../types.ts'
+import type { CoreId, DmgPalette, EmulatorCore } from '../types.ts'
 import { SCREEN_HEIGHT, SCREEN_WIDTH } from '../types.ts'
 import type { FromWorker, ToWorker, WorkerEvent, WorkerMethods } from '../protocol.ts'
 import type { AudioStreamMessage } from '../audio/protocol.ts'
@@ -31,6 +31,8 @@ let sampleRate = 48000
 let ctx: OffscreenCanvasRenderingContext2D | null = null
 let audioPort: MessagePort | null = null
 let frameBlending = false
+/** The colours of original Game Boy games; null for each core's own grey. */
+let palette: DmgPalette | null = null
 
 let running = false
 const pacer = new FramePacer()
@@ -168,6 +170,7 @@ const methods: WorkerMethods = {
     }
     saveRamFirstWrite = null
     emulator.setFrameBlending(frameBlending)
+    if (palette) emulator.setPalette(palette)
     emulator.loadRom(rom)
     if (saveRam) emulator.writeSaveRam(saveRam)
     if (state) emulator.loadState(state)
@@ -255,6 +258,10 @@ self.onmessage = (event: MessageEvent<ToWorker>) => {
       case 'setFrameBlending':
         frameBlending = message.params.enabled
         core?.setFrameBlending(frameBlending)
+        break
+      case 'setPalette':
+        palette = message.params.colors
+        core?.setPalette(palette)
         break
     }
     return

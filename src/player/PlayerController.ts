@@ -11,6 +11,7 @@ import {
   isCoreId,
   supportsAccessories,
   type CoreId,
+  type DmgPalette,
 } from '../emulator/types.ts'
 import { BUILT_IN_GAMES, type CatalogEntry } from './catalog.ts'
 import type { GameLibrary, PrintoutRecord } from './GameLibrary.ts'
@@ -44,6 +45,11 @@ export interface PlayerState {
   hasSaveRam: boolean
   /** A sensor in the selected game's cartridge (tilt or camera). */
   sensor: CartridgeSensor | null
+  /**
+   * The selected game is an original Game Boy game, shown in the palette
+   * chosen (see setPalette) rather than in colours of its own.
+   */
+  monochrome: boolean
   error: string | null
   /** A brief message shown over the screen, even while playing. */
   notice: string | null
@@ -64,6 +70,7 @@ export type EmulatorDriver = Pick<
   | 'setButtons'
   | 'setVolume'
   | 'setFrameBlending'
+  | 'setPalette'
 >
 
 /** Feeds the device's sensors to cartridges that have them. */
@@ -113,6 +120,7 @@ const INITIAL_STATE: PlayerState = {
   hasSaveState: false,
   hasSaveRam: false,
   sensor: null,
+  monochrome: false,
   error: null,
   notice: null,
   printouts: 0,
@@ -408,6 +416,11 @@ export class PlayerController {
     this.emulator.setFrameBlending(enabled)
   }
 
+  /** The colours of original Game Boy games (see EmulatorCore.setPalette). */
+  setPalette(colors: DmgPalette): void {
+    this.emulator.setPalette(colors)
+  }
+
   // --- Page lifecycle -----------------------------------------------------
 
   /** Saves on blur and suspends while hidden. Returns a cleanup function. */
@@ -534,7 +547,11 @@ export class PlayerController {
 
   private setRom(rom: Uint8Array<ArrayBuffer> | null): void {
     this.rom = rom
-    this.setState({ sensor: rom ? parseCartridgeHeader(rom).sensor : null })
+    const header = rom ? parseCartridgeHeader(rom) : null
+    this.setState({
+      sensor: header?.sensor ?? null,
+      monochrome: header?.cgb === 'none',
+    })
   }
 
   /** The core for a fresh session of the selected game. */

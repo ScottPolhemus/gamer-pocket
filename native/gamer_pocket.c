@@ -48,6 +48,25 @@ static void joypad_callback(JoypadButtons* joyp, void* user_data) {
   joyp->start = (s_buttons & BUTTON_START) != 0;
 }
 
+/*
+ * The colours of original Game Boy games (see gp_set_palette): background,
+ * then object palettes 0 and 1, each from shade 0 (lightest) to 3. Kept
+ * across games; the default is binjgb's own grey.
+ */
+static PaletteRGBA s_palettes[PALETTE_TYPE_COUNT] = {
+    {{0xffffffff, 0xffaaaaaa, 0xff555555, 0xff000000}},
+    {{0xffffffff, 0xffaaaaaa, 0xff555555, 0xff000000}},
+    {{0xffffffff, 0xffaaaaaa, 0xff555555, 0xff000000}},
+};
+
+/* Game Boy Color games don't use these palettes. */
+static void apply_palettes(void) {
+  if (!s_emulator) return;
+  for (int type = 0; type < PALETTE_TYPE_COUNT; ++type) {
+    emulator_set_bw_palette(s_emulator, (PaletteType)type, &s_palettes[type]);
+  }
+}
+
 EXPORT(gp_malloc) void* gp_malloc(size_t size) { return malloc(size); }
 EXPORT(gp_free) void gp_free(void* ptr) { free(ptr); }
 
@@ -75,6 +94,7 @@ int gp_new(void* rom, size_t rom_size, u32 audio_frequency, u32 audio_frames) {
     return 1;
   }
   s_buttons = 0;
+  apply_palettes();
   emulator_set_joypad_callback(s_emulator, joypad_callback, NULL);
 
   /* R = exp(-2*pi*fc/fs), approximated as 1 - 2*pi*fc/fs (fc << fs). */
@@ -109,6 +129,20 @@ EXPORT(gp_set_buttons) void gp_set_buttons(u32 buttons) { s_buttons = buttons; }
 /* RGBA8888, SCREEN_WIDTH x SCREEN_HEIGHT. */
 EXPORT(gp_frame_buffer) void* gp_frame_buffer(void) {
   return *emulator_get_frame_buffer(s_emulator);
+}
+
+/*
+ * Sets the colours of original Game Boy games, for this game and later ones:
+ * 12 0xRRGGBB colours, ordered as s_palettes. (Save states don't include
+ * them.)
+ */
+EXPORT(gp_set_palette) void gp_set_palette(const u32* colors) {
+  for (int i = 0; i < PALETTE_TYPE_COUNT * PALETTE_COLOR_COUNT; ++i) {
+    u32 color = colors[i];
+    s_palettes[i / PALETTE_COLOR_COUNT].color[i % PALETTE_COLOR_COUNT] =
+        MAKE_RGBA(color >> 16, (color >> 8) & 0xff, color & 0xff, 0xff);
+  }
+  apply_palettes();
 }
 
 /* Interleaved stereo float32 output buffer filled by gp_audio_take. */

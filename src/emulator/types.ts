@@ -50,6 +50,14 @@ export const SCREEN_HEIGHT = 144
 export const CAMERA_WIDTH = 128
 export const CAMERA_HEIGHT = 112
 
+/**
+ * The colours original Game Boy games are shown in: 12 0xRRGGBB colours,
+ * the background's shades 0 (lightest) to 3, then those of object (sprite)
+ * palettes 0 and 1. Game Boy Color games choose their own colours.
+ */
+export type DmgPalette = readonly number[]
+export const DMG_PALETTE_LENGTH = 12
+
 /** A strip of paper printed by the Game Boy Printer. */
 export interface PrintedStrip {
   /** RGBA8888 pixels, SCREEN_WIDTH wide (may be empty: a paper feed alone). */
@@ -130,6 +138,12 @@ export interface EmulatorCore {
    * support it.
    */
   setFrameBlending(enabled: boolean): void
+  /**
+   * Sets the colours of original Game Boy games (see DmgPalette), from the
+   * next frame on, for the game loaded and those loaded later. Save states
+   * don't carry them.
+   */
+  setPalette(colors: DmgPalette): void
   /**
    * Strips printed on the Game Boy Printer (always connected to the link
    * port) since the previous call. Empty for cores without accessories.

@@ -8,6 +8,7 @@ import {
   pressKey,
   resume,
   screen,
+  screenColor,
   SHADES,
   startGame,
   tapScreen,
@@ -81,6 +82,35 @@ test('pause, resume, restart and change game', async ({ page }) => {
   await page.getByRole('button', { name: 'GPTEST' }).click()
   await resume(page)
   await expectShade(page, SHADES.lightGray)
+})
+
+test('the pause menu chooses the palette of original Game Boy games', async ({ page }) => {
+  await addTestRom(page)
+  await startGame(page)
+  await tapScreen(page)
+  const tile = page.getByRole('button', { name: /^Palette/ })
+  await expect(tile).toHaveText('Palette Gray')
+  await tile.click()
+  await expect(page.getByRole('heading', { name: 'Palette' })).toBeVisible()
+  await expect(page.getByRole('radio', { name: 'Gray' })).toBeChecked()
+  await page.getByRole('radio', { name: 'Game Boy', exact: true }).check()
+
+  // The tile shows the choice, and the game shows it once resumed.
+  await page.getByRole('button', { name: 'Back' }).click()
+  await expect(tile).toHaveText('Palette Game Boy')
+  await resume(page)
+  // The original Game Boy's lightest shade, #c6de8c (within mGBA's RGB555).
+  await expect
+    .poll(async () => {
+      const [r, g, b] = await screenColor(page)
+      return Math.max(Math.abs(r - 0xc6), Math.abs(g - 0xde), Math.abs(b - 0x8c))
+    })
+    .toBeLessThanOrEqual(4)
+
+  // The choice persists.
+  await tapScreen(page)
+  await page.reload()
+  await expect(page.getByRole('button', { name: /^Palette/ })).toHaveText('Palette Game Boy')
 })
 
 test('restores the paused game after a reload', async ({ page }) => {

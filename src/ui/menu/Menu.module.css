@@ -475,6 +475,84 @@
   }
 }
 
+/* --- Palettes --- */
+
+.palettes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.6em;
+}
+
+.palette {
+  position: relative;
+  display: block;
+
+  &:active .paletteKey {
+    box-shadow: var(--key-pressed-shadow);
+    transform: translateY(1px);
+  }
+}
+
+/* A key showing the palette above its name, lit like an "on" key when chosen. */
+.paletteKey {
+  composes: key;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4em;
+  padding: 0.45em 0.45em 0.4em;
+  border-radius: 0.8em;
+  font-size: 0.9em;
+}
+
+.overlayInput:checked + .paletteKey {
+  border: var(--on-border);
+  background: var(--on-background);
+  box-shadow: var(--on-shadow);
+  color: var(--on-color);
+  text-shadow: var(--on-text-shadow);
+}
+
+/* The background's shades, lightest on the left, set into the key like a screen. */
+.palettePreview {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  height: 2em;
+  overflow: hidden;
+  border-radius: 0.4em;
+  box-shadow:
+    0 0 0 1px hsl(0 0% 0% / 0.35),
+    0 1px 0 1px hsl(0 0% 100% / 0.5);
+}
+
+/* Sprites with colours of their own, over the lightest shade. */
+.paletteSprites {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 25%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.15em;
+
+  & > span {
+    box-sizing: border-box;
+    width: 0.65em;
+    height: 0.65em;
+    border: 0.15em solid;
+    border-radius: 50%;
+  }
+}
+
+.paletteLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* A radio button or checkbox covering its visible stand-in, so it takes the taps. */
 .overlayInput {
   position: absolute;

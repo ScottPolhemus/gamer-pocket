@@ -20,6 +20,10 @@ battery saves and an automatic save state whenever you pause or leave the page.
 - Multi-touch on-screen controls (slide between buttons, press diagonals),
   mouse, keyboard and gamepads
 - 11 colour themes (also used for the home-screen icon), optional LCD grid
+- Palettes for original Game Boy games, chosen from the pause menu: grey,
+  the green and teal screens of the Game Boy, Pocket and Light, and the 11
+  colourings the Game Boy Color offers them (some colour sprites apart from
+  the background). Game Boy Color games keep their own colours
 - Frame blending (SameBoy, on by default): each frame is mixed with the
   last, as on a real Game Boy's slow LCD, so flickering sprites and
   alternating-frame transparency look as intended
@@ -202,6 +206,10 @@ self-contained WebAssembly modules with **plain clang and no Emscripten**:
   `native/mgba_wrapper.c` export the same small C API (`gp_*`) that
   `WasmCore` binds to. For example, they drain audio into float32 on every
   call; mGBA's 131 kHz output goes through its own windowed-sinc resampler.
+- Each wrapper also exports `gp_set_palette`, the colours of original Game
+  Boy games: a background and two sprite palettes, replacing the core's own
+  grey (the default). Save states don't carry them, so a state resumes in
+  the palette chosen now.
 - `native/libc/` is a minimal freestanding libc (allocator, `memcpy` via
   bulk-memory instructions, string functions, `sin`/`cos`/`exp`/`log`/`pow`,
   etc.).
