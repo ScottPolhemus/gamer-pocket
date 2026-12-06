@@ -90,6 +90,15 @@
   min-width: 0;
 }
 
+/* With a Back button, the title sits centred between it and the buttons on the right. */
+.headerWithBack {
+  composes: header;
+
+  & .titles {
+    text-align: center;
+  }
+}
+
 .heading {
   margin: 0;
   font-size: 1.1em;

@@ -14,7 +14,7 @@ function cartridgeHue(id: string): number {
 /** The game library, shown when no game is running or paused. */
 export function LibraryMenu({ onNavigate }: { onNavigate: (page: MenuPage) => void }) {
   const { controller } = usePlayerServices()
-  const { status, games, game, hasSaveState, printouts } = usePlayerState()
+  const { status, games, game, lastPlayed, hasSaveState, printouts } = usePlayerState()
 
   const actions = (
     <>
@@ -64,7 +64,13 @@ export function LibraryMenu({ onNavigate }: { onNavigate: (page: MenuPage) => vo
   }
 
   return (
-    <MenuView title="Games" actions={actions} footer={footer}>
+    <MenuView
+      title="Games"
+      // Back to the pause screen of the game played last.
+      onBack={lastPlayed ? () => void controller.returnToLastGame() : undefined}
+      actions={actions}
+      footer={footer}
+    >
       {games.length > 0 && (
         <ul className={styles.list}>
           {games.map(({ id, title }) => (

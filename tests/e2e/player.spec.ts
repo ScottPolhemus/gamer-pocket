@@ -71,6 +71,13 @@ test('pause, resume, restart and change game', async ({ page }) => {
   await expect(screen(page)).toHaveAttribute('data-status', 'idle')
   await expect(page.getByRole('button', { name: 'Add ROM File' })).toBeVisible()
 
+  // Back returns to the game's pause screen.
+  await page.getByRole('button', { name: 'Back' }).click()
+  await expect(screen(page)).toHaveAttribute('data-status', 'paused')
+  await expect(page.getByRole('heading', { name: 'GPTEST' })).toBeVisible()
+  await page.getByRole('button', { name: 'Change Game' }).click()
+  await expect(screen(page)).toHaveAttribute('data-status', 'idle')
+
   // The game stays in the library and can be resumed from its saved state.
   await page.getByRole('button', { name: 'GPTEST' }).click()
   await resume(page)
@@ -206,7 +213,7 @@ test('exports and imports battery saves', async ({ page }) => {
   await pressKey(page, 'KeyZ')
   await expectShade(page, SHADES.darkGray)
   await tapScreen(page)
-  await page.getByRole('button', { name: 'Save Data' }).click()
+  await page.getByRole('button', { name: 'Manage Save' }).click()
   await expect(page.getByText('GPTEST.sav')).toBeVisible()
 
   const downloadPromise = page.waitForEvent('download')

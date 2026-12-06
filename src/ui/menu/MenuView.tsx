@@ -29,7 +29,7 @@ export function MenuView({
 
   return (
     <section className={styles.view} aria-label={title}>
-      <header className={styles.header}>
+      <header className={onBack ? styles.headerWithBack : styles.header}>
         {onBack && <IconButton icon="back" label="Back" onClick={onBack} />}
         <div className={styles.titles}>
           <h2 className={styles.heading}>{title}</h2>

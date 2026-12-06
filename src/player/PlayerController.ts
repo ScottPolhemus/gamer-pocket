@@ -36,6 +36,8 @@ export interface PlayerState {
   /** Games in the library plus built-in games not yet downloaded. */
   games: readonly GameOption[]
   game: GameOption | null
+  /** The game played most recently, whose pause screen the library can return to. */
+  lastPlayed: GameOption | null
   /** The selected game has a saved state (from pausing or leaving the page). */
   hasSaveState: boolean
   /** The selected game has battery save data. */
@@ -105,6 +107,7 @@ const INITIAL_STATE: PlayerState = {
   status: 'idle',
   games: [],
   game: null,
+  lastPlayed: null,
   hasSaveState: false,
   hasSaveRam: false,
   sensor: null,
@@ -216,23 +219,17 @@ export class PlayerController {
       await this.refreshGames()
       this.setState({ printouts: await this.library.countPrintouts() })
       const lastGameId = this.storage.getItem(LAST_GAME_KEY)
-      if (!lastGameId) return
+      if (lastGameId) await this.restoreSaved(lastGameId)
+    })
+  }
 
-      const [game, saved, rom] = await Promise.all([
-        this.library.getGame(lastGameId),
-        this.library.getSaveState(lastGameId),
-        this.library.getRom(lastGameId),
-      ])
-      if (!game || !saved || !rom) return
-
-      this.setRom(rom)
-      await this.emulator.showImage(saved.screenshot)
-      this.setState({
-        status: 'paused',
-        game: { id: game.id, title: game.title },
-        hasSaveState: true,
-        hasSaveRam: !!(await this.library.getSaveRam(game.id)),
-      })
+  /** Goes back from the start menu to the most recently played game's pause screen. */
+  returnToLastGame(): Promise<void> {
+    return this.action(async () => {
+      const { lastPlayed } = this.state
+      if (!lastPlayed) return
+      await this.closeSession()
+      if (!(await this.restoreSaved(lastPlayed.id))) this.setState({ lastPlayed: null })
     })
   }
 
@@ -345,7 +342,6 @@ export class PlayerController {
       await this.closeSession()
       await this.emulator.showImage(null)
       this.setRom(null)
-      this.storage.removeItem(LAST_GAME_KEY)
       this.setState({ status: 'idle', game: null, hasSaveState: false, hasSaveRam: false })
     })
   }
@@ -490,7 +486,7 @@ export class PlayerController {
     const { game } = this.state
     if (game) this.storage.setItem(LAST_GAME_KEY, game.id)
     this.suspended = false
-    this.setState({ status: 'running' })
+    this.setState({ status: 'running', lastPlayed: game })
   }
 
   /** Sensors run only while the game is on screen and running. */
@@ -556,6 +552,32 @@ export class PlayerController {
   private readonly onBeforeUnload = (event: BeforeUnloadEvent): void => {
     if (this.savesInFlight === 0) return
     event.preventDefault()
+  }
+
+  /**
+   * Shows a game's pause screen from its saved state, without loading it
+   * (resuming does). False if the game or its saved state is gone.
+   */
+  private async restoreSaved(id: string): Promise<boolean> {
+    const [game, saved, rom] = await Promise.all([
+      this.library.getGame(id),
+      this.library.getSaveState(id),
+      this.library.getRom(id),
+    ])
+    if (!game || !saved || !rom) return false
+
+    const option = { id: game.id, title: game.title }
+    this.setRom(rom)
+    await this.emulator.showImage(saved.screenshot)
+    this.setState({
+      status: 'paused',
+      game: option,
+      lastPlayed: option,
+      error: null,
+      hasSaveState: true,
+      hasSaveRam: !!(await this.library.getSaveRam(game.id)),
+    })
+    return true
   }
 
   /** Unloads the live session (flushing its battery save). */

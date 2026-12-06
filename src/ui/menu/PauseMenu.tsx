@@ -3,7 +3,7 @@ import { Icon } from '../Icon.tsx'
 import { usePlayerServices, usePlayerState } from '../PlayerContext.ts'
 import type { MenuPage } from './AppMenu.tsx'
 import styles from './Menu.module.css'
-import { MenuView, MuteButton, Tile } from './MenuView.tsx'
+import { IconButton, MenuView, MuteButton, Tile } from './MenuView.tsx'
 
 export function PauseMenu({ onNavigate }: { onNavigate: (page: MenuPage) => void }) {
   const { controller } = usePlayerServices()
@@ -17,7 +17,18 @@ export function PauseMenu({ onNavigate }: { onNavigate: (page: MenuPage) => void
     <MenuView
       title={game?.title ?? 'Paused'}
       subtitle="Paused"
-      actions={<MuteButton />}
+      actions={
+        <>
+          <IconButton
+            icon="settings"
+            label="Settings"
+            onClick={() => {
+              onNavigate('settings')
+            }}
+          />
+          <MuteButton />
+        </>
+      }
       footer={
         <button
           type="button"
@@ -35,7 +46,7 @@ export function PauseMenu({ onNavigate }: { onNavigate: (page: MenuPage) => void
         {game && (
           <Tile
             icon="save"
-            label="Save Data"
+            label="Manage Save"
             onClick={() => {
               onNavigate('save')
             }}
@@ -63,13 +74,6 @@ export function PauseMenu({ onNavigate }: { onNavigate: (page: MenuPage) => void
             }}
           />
         )}
-        <Tile
-          icon="settings"
-          label="Settings"
-          onClick={() => {
-            onNavigate('settings')
-          }}
-        />
       </div>
     </MenuView>
   )

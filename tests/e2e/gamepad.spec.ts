@@ -136,6 +136,8 @@ test('a gamepad navigates the menus', async ({ page }) => {
 
   // The D-pad moves it; A clicks.
   await tapPad(page, UP)
+  await expect(page.getByRole('button', { name: 'Manage Save' })).toBeFocused()
+  await tapPad(page, UP)
   await expect(page.getByRole('button', { name: 'Settings' })).toBeFocused()
   await tapPad(page, A)
   await expect(page.getByRole('radio', { name: 'Purple' })).toBeFocused()

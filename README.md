@@ -12,7 +12,8 @@ battery saves and an automatic save state whenever you pause or leave the page.
 - Tap the screen to pause; the game is saved and restored on your next visit
 - Menus fill the Game Boy screen and scale with it: a game library, a pause
   menu with a large Resume button, and Settings, each scrolling within the
-  screen when it doesn't fit
+  screen when it doesn't fit. From the pause menu, Change Game opens the
+  library, whose Back button returns to the game you were playing
 - Battery saves persist automatically; import/export `.sav` files
 - Multi-touch on-screen controls (slide between buttons, press diagonals),
   mouse, keyboard and gamepads
