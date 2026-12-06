@@ -1,7 +1,5 @@
 import { useSyncExternalStore } from 'react'
 
-import { DEFAULT_CORE, isCoreId, type CoreId } from '../emulator/types.ts'
-
 export const THEME_COLORS = [
   { label: 'Purple', value: 'rebeccapurple' },
   { label: 'Pink', value: 'deeppink' },
@@ -25,18 +23,18 @@ export type ScreenFilter = (typeof SCREEN_FILTERS)[number]['value']
 
 /** What a Game Boy Camera cartridge sees. */
 export const CAMERA_SOURCES = [
-  { label: 'Front camera', value: 'user' },
-  { label: 'Back camera', value: 'environment' },
-  { label: 'No camera', value: 'off' },
+  { label: 'Front', value: 'user' },
+  { label: 'Back', value: 'environment' },
+  { label: 'None', value: 'off' },
 ] as const
 export type CameraSource = (typeof CAMERA_SOURCES)[number]['value']
 
 /** Scales tilt cartridges' accelerometer reading (1 = like the real cartridge). */
 export const TILT_SENSITIVITIES = [
-  { label: 'Tilt: low', value: 0.75 },
-  { label: 'Tilt: normal', value: 1 },
-  { label: 'Tilt: high', value: 1.5 },
-  { label: 'Tilt: max', value: 2 },
+  { label: 'Low', value: 0.75 },
+  { label: 'Normal', value: 1 },
+  { label: 'High', value: 1.5 },
+  { label: 'Max', value: 2 },
 ] as const
 export type TiltSensitivity = (typeof TILT_SENSITIVITIES)[number]['value']
 
@@ -44,19 +42,19 @@ export interface Settings {
   color: ThemeColor
   screenFilter: ScreenFilter
   muted: boolean
-  /** The emulator core new games start on. */
-  core: CoreId
   camera: CameraSource
   tiltSensitivity: TiltSensitivity
+  /** Rumble cartridges shake the gamepad (or the device). */
+  rumble: boolean
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   color: 'rebeccapurple',
   screenFilter: 'lcd',
   muted: false,
-  core: DEFAULT_CORE,
   camera: 'user',
   tiltSensitivity: 1,
+  rumble: true,
 }
 
 const STORAGE_KEY = 'gamer-pocket:settings'
@@ -73,7 +71,7 @@ function parse(raw: string | null): Settings {
       settings.screenFilter = stored.screenFilter as ScreenFilter
     }
     if (typeof stored.muted === 'boolean') settings.muted = stored.muted
-    if (isCoreId(stored.core)) settings.core = stored.core
+    if (typeof stored.rumble === 'boolean') settings.rumble = stored.rumble
     if (CAMERA_SOURCES.some((c) => c.value === stored.camera)) {
       settings.camera = stored.camera as CameraSource
     }

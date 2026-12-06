@@ -6,6 +6,7 @@
  *
  * - gp_set_time() supplies the host's wall-clock time, which mGBA's MBC3
  *   real-time clock follows (the libc time() below returns it).
+ * - gp_rumble() reports the Rumble Pak motor (as sameboy_wrapper.c does).
  * - Battery saves use mGBA's layout: cartridge RAM followed, for MBC3 RTC
  *   games, by the 48-byte RTC footer shared with VBA-M and BGB.
  *
@@ -65,6 +66,9 @@ static double s_time;
 /* mGBA's 64-bit global clock only runs in debugger builds, so count here. */
 static uint64_t s_cycles;
 static uint32_t s_last_cycles;
+/* Averages the Rumble Pak motor's state over each frame. */
+static struct mRumbleIntegrator s_rumble;
+static float s_rumble_level;
 
 static uint32_t current_cycles(void) { return (uint32_t)mTimingCurrentTime(s_core->timing); }
 
@@ -120,6 +124,19 @@ void mCoreConfigDeinit(struct mCoreConfig* config) {
   (void)config;
 }
 
+/* ---- Rumble ----------------------------------------------------------- */
+
+static void set_rumble(struct mRumbleIntegrator* rumble, float level) {
+  (void)rumble;
+  s_rumble_level = level;
+}
+
+/*
+ * Rumble cartridges (MBC5 + RUMBLE): how hard the motor is running, from 0
+ * (off) to 1 (on for the whole of the last frame).
+ */
+EXPORT(gp_rumble) double gp_rumble(void) { return s_rumble_level; }
+
 /* ---- Lifecycle -------------------------------------------------------- */
 
 static struct GB* board(void) { return (struct GB*)s_core->board; }
@@ -158,6 +175,11 @@ int gp_new(void* rom, size_t rom_size, uint32_t audio_frequency, uint32_t audio_
   }
   s_core = core;
   mCoreInitConfig(core, NULL);
+
+  mRumbleIntegratorInit(&s_rumble);
+  s_rumble.setRumble = set_rumble;
+  s_rumble_level = 0;
+  core->setPeripheral(core, mPERIPH_RUMBLE, &s_rumble.d);
 
   if (!s_frame_buffer) {
     s_frame_buffer = malloc(SCREEN_WIDTH * SCREEN_HEIGHT * sizeof(mColor));

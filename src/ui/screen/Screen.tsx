@@ -1,10 +1,8 @@
-import { useLayoutEffect, useRef, type MouseEvent, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
 
 import { useSettings } from '../../settings/settings.ts'
 import { usePlayerServices, usePlayerState } from '../PlayerContext.ts'
 import styles from './Screen.module.css'
-
-const INTERACTIVE = 'button, select, input, label, a'
 
 export function Screen({ children }: { children: ReactNode }) {
   const { controller, screen } = usePlayerServices()
@@ -26,9 +24,9 @@ export function Screen({ children }: { children: ReactNode }) {
   const running = status === 'running'
   const paused = status === 'paused'
 
-  const onClick = (event: MouseEvent) => {
-    if (event.target instanceof Element && event.target.closest(INTERACTIVE)) return
-    if (running || paused) void controller.togglePause()
+  // A tap pauses; the pause menu's Resume button resumes.
+  const onClick = () => {
+    if (running) void controller.pause()
   }
 
   const borderClass = [
@@ -44,6 +42,8 @@ export function Screen({ children }: { children: ReactNode }) {
         className={borderClass}
         onClick={onClick}
         data-testid="screen"
+        // Menus are shown here (and scroll), and a tap pauses.
+        data-native-touch
         data-status={status}
         aria-label={running ? 'Game screen. Tap to pause.' : undefined}
       >

@@ -5,6 +5,11 @@ import { buttonsAt, type Point } from './hitTest.ts'
 import { KEY_BINDINGS } from './keyboard.ts'
 
 const FORM_FIELDS = 'input, select, textarea, [contenteditable]'
+/**
+ * Where touches keep their default behaviour (clicks, scrolling, focus).
+ * Elsewhere the page is a game controller, and touches are cancelled.
+ */
+const NATIVE_TOUCH = `${FORM_FIELDS}, button, label, a, [data-native-touch]`
 
 export interface GameInputOptions {
   /**
@@ -29,6 +34,7 @@ export class GameInput {
   private gamepadButtons: ReadonlySet<ButtonName> = new Set()
   private stick = { x: 0, y: 0 }
   private pressed: ReadonlySet<ButtonName> = new Set()
+  private keyboardEnabled = true
 
   private readonly onChange: (mask: number) => void
   private readonly options: GameInputOptions
@@ -46,6 +52,18 @@ export class GameInput {
   }
 
   getPressed = (): ReadonlySet<ButtonName> => this.pressed
+
+  /**
+   * Whether keys press joypad buttons. Off while a menu is showing, so keys
+   * keep their usual behaviour there (Tab, Enter, Space, arrow keys).
+   */
+  setKeyboardEnabled(enabled: boolean): void {
+    this.keyboardEnabled = enabled
+    if (!enabled && this.keys.size) {
+      this.keys.clear()
+      this.update()
+    }
+  }
 
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener)
@@ -66,7 +84,7 @@ export class GameInput {
 
     const onKey = (event: KeyboardEvent) => {
       const button = KEY_BINDINGS[event.code]
-      if (!button) return
+      if (!button || !this.keyboardEnabled) return
       if (event.target instanceof Element && event.target.closest(FORM_FIELDS)) return
       if (event.type === 'keydown') this.keys.add(event.code)
       else this.keys.delete(event.code)
@@ -84,6 +102,13 @@ export class GameInput {
       event.preventDefault()
     }
 
+    // Holding a touch shows iOS's text magnifier (even where nothing can be
+    // selected) unless the touch is cancelled; pointer events still fire.
+    const onTouchStart = (event: TouchEvent) => {
+      if (event.target instanceof Element && event.target.closest(NATIVE_TOUCH)) return
+      event.preventDefault()
+    }
+
     const stopGamepads = this.connectGamepads(target)
 
     const pointerEvents = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'] as const
@@ -94,6 +119,7 @@ export class GameInput {
     target.addEventListener('resize', reset)
     // Safari pinch-zoom.
     target.addEventListener('gesturestart', preventGesture)
+    target.addEventListener('touchstart', onTouchStart, { passive: false })
 
     return () => {
       for (const type of pointerEvents) target.removeEventListener(type, onPointer)
@@ -102,6 +128,7 @@ export class GameInput {
       target.removeEventListener('blur', reset)
       target.removeEventListener('resize', reset)
       target.removeEventListener('gesturestart', preventGesture)
+      target.removeEventListener('touchstart', onTouchStart)
       stopGamepads()
       reset()
     }

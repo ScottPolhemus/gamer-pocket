@@ -7,12 +7,12 @@
 import type { CoreId, EmulatorCore } from '../types.ts'
 import { SCREEN_HEIGHT, SCREEN_WIDTH } from '../types.ts'
 import type { FromWorker, ToWorker, WorkerEvent, WorkerMethods } from '../protocol.ts'
+import type { AudioStreamMessage } from '../audio/protocol.ts'
 import { createCore } from './cores.ts'
+import { FramePacer } from './FramePacer.ts'
 
 declare const self: DedicatedWorkerGlobalScope
 
-/** Longest stretch of real time emulated in one step (e.g. after a hitch). */
-const MAX_STEP_SECONDS = 0.1
 /**
  * Battery RAM is reported once the game has stopped writing to it for
  * SAVE_RAM_QUIET_MS, or at least every SAVE_RAM_MAX_WAIT_MS for games that
@@ -20,6 +20,8 @@ const MAX_STEP_SECONDS = 0.1
  */
 const SAVE_RAM_QUIET_MS = 250
 const SAVE_RAM_MAX_WAIT_MS = 2000
+/** Rumble strengths are reported in steps of 1/RUMBLE_STEPS, rounded up. */
+const RUMBLE_STEPS = 8
 
 /** The core with a game loaded (or last used). */
 let core: EmulatorCore | null = null
@@ -28,15 +30,23 @@ const cores = new Map<CoreId, Promise<EmulatorCore>>()
 let sampleRate = 48000
 let ctx: OffscreenCanvasRenderingContext2D | null = null
 let audioPort: MessagePort | null = null
+let frameBlending = false
 
 let running = false
-let lastTime = 0
+const pacer = new FramePacer()
 let frameHandle: number | null = null
 /** When battery RAM was first and most recently written since the last flush. */
 let saveRamFirstWrite: number | null = null
 let saveRamLastWrite = 0
+/** The rumble strength last reported. */
+let rumble = 0
 
-const scheduleFrame: (cb: () => void) => number =
+/**
+ * Calls back with the display's frame time where the worker can see it, so
+ * that emulation is paced by the display (see FramePacer) rather than by
+ * when the callback happened to run.
+ */
+const scheduleFrame: (cb: (time?: number) => void) => number =
   typeof self.requestAnimationFrame === 'function'
     ? (cb) => self.requestAnimationFrame(cb)
     : (cb) => self.setTimeout(cb, 1000 / 60)
@@ -74,6 +84,13 @@ function draw(): void {
   ctx.putImageData(new ImageData(core.frameBuffer(), SCREEN_WIDTH, SCREEN_HEIGHT), 0, 0)
 }
 
+function reportRumble(strength: number): void {
+  const step = Math.ceil(Math.min(Math.max(strength, 0), 1) * RUMBLE_STEPS) / RUMBLE_STEPS
+  if (step === rumble) return
+  rumble = step
+  emit({ type: 'rumble', strength: step })
+}
+
 function flushSaveRam(): void {
   if (saveRamFirstWrite === null || !core?.loaded) return
   saveRamFirstWrite = null
@@ -81,12 +98,11 @@ function flushSaveRam(): void {
   emit({ type: 'saveRam', data }, [data.buffer])
 }
 
-function tick(): void {
+function tick(time?: number): void {
   frameHandle = null
   if (!running || !core) return
-  const now = performance.now()
-  const seconds = Math.min((now - lastTime) / 1000, MAX_STEP_SECONDS)
-  lastTime = now
+  const now = time ?? performance.now()
+  const seconds = pacer.next(now)
 
   try {
     if (core.advance(seconds) > 0) draw()
@@ -97,9 +113,10 @@ function tick(): void {
   }
 
   const samples = core.takeAudio()
-  if (audioPort && samples.length) audioPort.postMessage(samples, [samples.buffer])
+  if (samples.length) sendAudio(samples)
 
   for (const strip of core.takePrints()) emit({ type: 'print', strip }, [strip.pixels.buffer])
+  reportRumble(core.rumble())
 
   if (core.consumeSaveRamDirty()) {
     saveRamFirstWrite ??= now
@@ -115,10 +132,18 @@ function tick(): void {
   frameHandle = scheduleFrame(tick)
 }
 
+function sendAudio(message: AudioStreamMessage): void {
+  audioPort?.postMessage(message, typeof message === 'string' ? [] : [message.buffer])
+}
+
 function stopLoop(): void {
+  // What's buffered would otherwise play when emulation resumes.
+  if (running) sendAudio('clear')
   running = false
   if (frameHandle !== null) cancelFrame(frameHandle)
   frameHandle = null
+  // The motor stops with the game (paused, hidden, crashed or closed).
+  reportRumble(0)
 }
 
 const methods: WorkerMethods = {
@@ -142,6 +167,7 @@ const methods: WorkerMethods = {
       core = emulator
     }
     saveRamFirstWrite = null
+    emulator.setFrameBlending(frameBlending)
     emulator.loadRom(rom)
     if (saveRam) emulator.writeSaveRam(saveRam)
     if (state) emulator.loadState(state)
@@ -161,7 +187,7 @@ const methods: WorkerMethods = {
     if (running) return
     requireCore()
     running = true
-    lastTime = performance.now()
+    pacer.restart()
     frameHandle = scheduleFrame(tick)
   },
 
@@ -225,6 +251,10 @@ self.onmessage = (event: MessageEvent<ToWorker>) => {
         break
       case 'setCameraImage':
         if (core?.loaded) core.setCameraImage(message.params.pixels)
+        break
+      case 'setFrameBlending':
+        frameBlending = message.params.enabled
+        core?.setFrameBlending(frameBlending)
         break
     }
     return

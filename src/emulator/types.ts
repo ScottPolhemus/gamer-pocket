@@ -16,12 +16,13 @@
  *   The only core wired to the device's sensors (the Game Boy Camera and
  *   MBC7 accelerometer cartridges) and to the Game Boy Printer.
  * - binjgb: the smallest and fastest; suits embeds where size matters most.
+ *   The only core without rumble.
  * - mGBA: kept for its Game Boy Advance core, should the app support GBA.
  */
 export const CORES = [
-  { id: 'sameboy', label: 'SameBoy', accessories: true },
-  { id: 'binjgb', label: 'binjgb', accessories: false },
-  { id: 'mgba', label: 'mGBA', accessories: false },
+  { id: 'sameboy', label: 'SameBoy', accessories: true, rumble: true },
+  { id: 'binjgb', label: 'binjgb', accessories: false, rumble: false },
+  { id: 'mgba', label: 'mGBA', accessories: false, rumble: true },
 ] as const
 export type CoreId = (typeof CORES)[number]['id']
 export const DEFAULT_CORE: CoreId = 'sameboy'
@@ -35,6 +36,11 @@ export const ACCESSORY_CORE: CoreId = 'sameboy'
 
 export function supportsAccessories(id: CoreId): boolean {
   return CORES.some((core) => core.id === id && core.accessories)
+}
+
+/** Whether the core drives the motor of rumble cartridges (MBC5 + RUMBLE). */
+export function supportsRumble(id: CoreId): boolean {
+  return CORES.some((core) => core.id === id && core.rumble)
 }
 
 export const SCREEN_WIDTH = 160
@@ -95,8 +101,9 @@ export interface EmulatorCore {
    */
   advance(seconds: number): number
   /**
-   * RGBA8888 pixels of the most recent frame (SCREEN_WIDTH × SCREEN_HEIGHT).
-   * The returned view may be invalidated by the next call into the core.
+   * RGBA8888 pixels of the most recently completed frame (SCREEN_WIDTH ×
+   * SCREEN_HEIGHT), never one partly drawn. The returned view may change on
+   * the next call into the core.
    */
   frameBuffer(): Uint8ClampedArray<ArrayBuffer>
   /** Interleaved stereo samples generated since the previous call. */
@@ -115,11 +122,25 @@ export interface EmulatorCore {
    * camera (noise). Ignored by other cartridges and cores.
    */
   setCameraImage(pixels: Uint8Array | null): void
+  /** Whether the core can blend frames (see setFrameBlending). */
+  readonly supportsFrameBlending: boolean
+  /**
+   * Blends each frame shown with the one before, as the slow LCDs of real
+   * Game Boys did (smoothing flickering sprites). Ignored by cores that don't
+   * support it.
+   */
+  setFrameBlending(enabled: boolean): void
   /**
    * Strips printed on the Game Boy Printer (always connected to the link
    * port) since the previous call. Empty for cores without accessories.
    */
   takePrints(): PrintedStrip[]
+  /**
+   * How hard a rumble cartridge's motor ran over the last video frame, from
+   * 0 (off) to 1 (on throughout); games vary the strength by pulsing it.
+   * Always 0 for other cartridges and for cores without rumble.
+   */
+  rumble(): number
 
   /** Size of battery-backed cartridge RAM, or 0 if the cartridge has none. */
   readonly saveRamSize: number

@@ -5,17 +5,19 @@ import styles from './Menu.module.css'
 export function FileButton({
   label,
   accept,
+  className = styles.secondary,
   onFile,
 }: {
   label: string
   accept: string
+  className?: string
   onFile: (file: File) => void
 }) {
   const inputRef = useRef<HTMLInputElement>(null)
 
   return (
-    <div>
-      <button type="button" className={styles.button} onClick={() => inputRef.current?.click()}>
+    <>
+      <button type="button" className={className} onClick={() => inputRef.current?.click()}>
         {label}
       </button>
       <input
@@ -30,6 +32,6 @@ export function FileButton({
           if (file) onFile(file)
         }}
       />
-    </div>
+    </>
   )
 }

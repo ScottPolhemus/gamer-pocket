@@ -42,6 +42,10 @@ interface CoreExports {
   gp_print_take?(): number
   gp_print_image?(): number
   gp_print_margins?(): number
+  /** SameBoy: frame blending (see native/sameboy_wrapper.c). 0 on success. */
+  gp_set_frame_blending?(enabled: number): number
+  /** SameBoy and mGBA: the rumble motor's strength over the last frame. */
+  gp_rumble?(): number
 }
 
 export interface WasmCoreOptions {
@@ -77,7 +81,19 @@ export class WasmCore implements EmulatorCore {
   private readonly now: () => number
   private rom: Uint8Array | null = null
   private hasBattery = false
-  private targetTicks = 0
+  /**
+   * Where emulation is due to reach, in CPU ticks: null to start from where
+   * the core is. Kept across calls, fraction and any overshoot (the core
+   * stops after the instruction that crosses the target) included, so that
+   * long-run speed is exact.
+   */
+  private targetTicks: number | null = null
+  /**
+   * The last completed frame. The cores draw each scanline straight into
+   * their frame buffer, so reading it mid-frame would show the top of the new
+   * frame over the bottom of the last one (tearing).
+   */
+  private readonly frame = new Uint8ClampedArray(FRAME_BYTES)
   private audio = new Float32Array(0)
   private audioLength = 0
   private prints: PrintedStrip[] = []
@@ -122,7 +138,8 @@ export class WasmCore implements EmulatorCore {
 
     this.rom = padded
     this.hasBattery = hasBattery
-    this.targetTicks = 0
+    this.captureFrame()
+    this.targetTicks = null
     this.audioLength = 0
     this.prints = []
   }
@@ -141,16 +158,17 @@ export class WasmCore implements EmulatorCore {
     this.requireRom()
     const { wasm } = this
     this.syncClock()
-    // Keep fractional ticks across calls so long-run speed is exact.
-    this.targetTicks =
-      Math.max(this.targetTicks, wasm.gp_get_ticks()) + seconds * CPU_TICKS_PER_SECOND
+    this.targetTicks = (this.targetTicks ?? wasm.gp_get_ticks()) + seconds * CPU_TICKS_PER_SECOND
     const target = Math.floor(this.targetTicks)
 
     let frames = 0
     while (wasm.gp_get_ticks() < target) {
       const event = wasm.gp_run_until(target)
       this.collectAudio()
-      if (event & EVENT_NEW_FRAME) frames++
+      if (event & EVENT_NEW_FRAME) {
+        this.captureFrame()
+        frames++
+      }
       if (event & EVENT_PRINT) this.collectPrint()
       if (event & EVENT_INVALID_OPCODE) {
         throw new Error('The game crashed (invalid opcode)')
@@ -161,7 +179,7 @@ export class WasmCore implements EmulatorCore {
 
   frameBuffer(): Uint8ClampedArray<ArrayBuffer> {
     this.requireRom()
-    return new Uint8ClampedArray(this.wasm.memory.buffer, this.wasm.gp_frame_buffer(), FRAME_BYTES)
+    return this.frame
   }
 
   takeAudio(): Float32Array<ArrayBuffer> {
@@ -178,6 +196,10 @@ export class WasmCore implements EmulatorCore {
     this.wasm.gp_set_accelerometer?.(x, y)
   }
 
+  rumble(): number {
+    return this.rom && this.wasm.gp_rumble ? this.wasm.gp_rumble() : 0
+  }
+
   setCameraImage(pixels: Uint8Array | null): void {
     const { wasm } = this
     if (!wasm.gp_camera_image || !wasm.gp_camera_enable) return
@@ -187,6 +209,15 @@ export class WasmCore implements EmulatorCore {
       this.bytes(wasm.gp_camera_image(), size).set(pixels)
     }
     wasm.gp_camera_enable(pixels ? 1 : 0)
+  }
+
+  get supportsFrameBlending(): boolean {
+    return this.wasm.gp_set_frame_blending !== undefined
+  }
+
+  setFrameBlending(enabled: boolean): void {
+    // Fails (staying off) only if out of memory.
+    this.wasm.gp_set_frame_blending?.(enabled ? 1 : 0)
   }
 
   get saveRamSize(): number {
@@ -239,8 +270,15 @@ export class WasmCore implements EmulatorCore {
       this.bytes(ptr, size).set(state)
       this.check(this.wasm.gp_state_read(ptr, size), 'Incompatible save state')
     })
-    this.targetTicks = 0
+    this.captureFrame()
+    this.targetTicks = null
     this.audioLength = 0
+  }
+
+  private captureFrame(): void {
+    this.frame.set(
+      new Uint8ClampedArray(this.wasm.memory.buffer, this.wasm.gp_frame_buffer(), FRAME_BYTES),
+    )
   }
 
   private syncClock(): void {

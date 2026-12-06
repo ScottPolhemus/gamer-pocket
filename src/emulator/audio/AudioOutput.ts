@@ -1,4 +1,5 @@
 import workletUrl from './gb-audio.worklet.ts?worker&url'
+import type { GbAudioMessage } from './protocol.ts'
 
 const PROCESSOR_NAME = 'gb-audio'
 const UNLOCK_EVENTS = ['pointerup', 'touchend', 'click', 'keydown'] as const
@@ -45,7 +46,8 @@ export class AudioOutput {
     node.connect(this.gain).connect(context.destination)
 
     const channel = new MessageChannel()
-    node.port.postMessage({ port: channel.port1 }, [channel.port1])
+    const message: GbAudioMessage = { port: channel.port1 }
+    node.port.postMessage(message, [channel.port1])
     this.workerPort = channel.port2
 
     // Browsers only allow audio to start in response to a user gesture. Once
@@ -60,7 +62,17 @@ export class AudioOutput {
   }
 
   setVolume(volume: number): void {
-    this.gain.gain.setTargetAtTime(volume, this.context.currentTime, 0.015)
+    const { gain } = this.gain
+    const now = this.context.currentTime
+    gain.cancelScheduledValues(now)
+    if (this.context.state === 'running') {
+      // Fade briefly to avoid a click.
+      gain.setTargetAtTime(volume, now, 0.015)
+    } else {
+      // The clock is frozen while suspended (e.g. paused), so a fade would only
+      // play out after resuming, letting a burst of sound through. Jump instead.
+      gain.setValueAtTime(volume, now)
+    }
   }
 
   /** Starts or stops the audio clock (stopping saves power while paused). */

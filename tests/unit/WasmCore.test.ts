@@ -14,6 +14,7 @@ import {
   CARTRIDGE_MBC3_TIMER_RAM_BATTERY,
   makeCameraTestRom,
   makePrinterTestRom,
+  makeRumbleTestRom,
   makeTestRom,
   PRINTER_TEST_MARGINS,
   makeTiltTestRom,
@@ -31,6 +32,8 @@ const CORES = [
 ]
 const SAMPLE_RATE = 48000
 const FRAME_SECONDS = 70224 / 4194304
+/** binjgb completes its first frame a few frames after power-on. */
+const STARTUP_SECONDS = FRAME_SECONDS * 6
 
 /** The first pixel, rounded so palettes that differ slightly compare equal. */
 function firstPixel(core: WasmCore): number[] {
@@ -72,8 +75,19 @@ describe.each(CORES)('WasmCore ($id)', ({ id, module }) => {
     expect(core.takeAudio()).toHaveLength(0)
   })
 
+  it('keeps exact time however finely it is advanced', () => {
+    core.advance(STARTUP_SECONDS)
+    // Each step ends mid-instruction; the overshoot is made up next time.
+    let frames = 0
+    for (let i = 0; i < 120 * 50; i++) frames += core.advance(FRAME_SECONDS / 50)
+    expect(frames).toBeGreaterThanOrEqual(119)
+    expect(frames).toBeLessThanOrEqual(120)
+    // Whole frames at a time complete exactly one frame each.
+    for (let i = 0; i < 120; i++) expect(core.advance(FRAME_SECONDS)).toBe(1)
+  })
+
   it('applies joypad input', () => {
-    core.advance(FRAME_SECONDS * 3)
+    core.advance(STARTUP_SECONDS)
     expect(firstPixel(core)).toEqual(shade(255))
 
     core.setButtons(BUTTON_BITS.a)
@@ -90,6 +104,24 @@ describe.each(CORES)('WasmCore ($id)', ({ id, module }) => {
     expect(firstPixel(core)).toEqual(shade(85))
   })
 
+  it('shows only completed frames, never one being drawn', () => {
+    core.advance(STARTUP_SECONDS)
+    // The screen turns from white to light gray as the frame is drawn.
+    core.setButtons(BUTTON_BITS.a)
+    let shown = core.frameBuffer().slice()
+    let changes = 0
+    for (let i = 0; i < 24; i++) {
+      const frames = core.advance(FRAME_SECONDS / 4)
+      const current = core.frameBuffer().slice()
+      const same = current.every((value, index) => value === shown[index])
+      if (frames === 0) expect(same).toBe(true)
+      if (!same) changes++
+      shown = current
+    }
+    expect(changes).toBeGreaterThan(0)
+    expect(firstPixel(core)).toEqual(shade(170))
+  })
+
   it('reports and round-trips battery RAM', () => {
     expect(core.saveRamSize).toBe(8192)
     core.setButtons(BUTTON_BITS.b)
@@ -103,7 +135,7 @@ describe.each(CORES)('WasmCore ($id)', ({ id, module }) => {
     core.reset()
     core.writeSaveRam(sram)
     expect(core.readSaveRam()[0]).toBe(0b10)
-    core.advance(FRAME_SECONDS * 3)
+    core.advance(STARTUP_SECONDS)
     expect(firstPixel(core)).toEqual(shade(85))
   })
 
@@ -215,6 +247,35 @@ describe('real-time clock', () => {
   )
 })
 
+describe.each(CORES)('rumble ($id)', ({ id, module }) => {
+  const rumbles = id !== 'binjgb'
+
+  it(rumbles ? 'reports the rumble motor' : 'has no rumble', async () => {
+    const core = await WasmCore.create(id, module, { sampleRate: SAMPLE_RATE })
+    expect(core.rumble()).toBe(0) // No game
+    core.loadRom(makeRumbleTestRom())
+    core.advance(FRAME_SECONDS * 3)
+    expect(core.rumble()).toBe(0)
+
+    core.setButtons(BUTTON_BITS.a)
+    core.advance(FRAME_SECONDS * 3)
+    expect(core.rumble()).toBeCloseTo(rumbles ? 1 : 0, 1)
+
+    core.setButtons(0)
+    core.advance(FRAME_SECONDS * 3)
+    expect(core.rumble()).toBe(0)
+  })
+
+  it('stops rumbling once the ROM is unloaded', async () => {
+    const core = await WasmCore.create(id, module, { sampleRate: SAMPLE_RATE })
+    core.loadRom(makeRumbleTestRom())
+    core.setButtons(BUTTON_BITS.a)
+    core.advance(FRAME_SECONDS * 3)
+    core.unload()
+    expect(core.rumble()).toBe(0)
+  })
+})
+
 describe('accessories (sameboy)', () => {
   const sameboy = CORES.find(({ id }) => id === 'sameboy')
   if (!sameboy) throw new Error('SameBoy core missing')
@@ -270,5 +331,69 @@ describe('accessories (sameboy)', () => {
     expect(strip?.pixels).toHaveLength(SCREEN_WIDTH * 16 * 4)
     expect(Array.from(new Set(strip?.pixels))).toEqual([0, 255]) // Black, opaque
     expect(core.takePrints()).toHaveLength(0)
+  })
+})
+
+describe('frame blending', () => {
+  const found = CORES.find(({ id }) => id === 'sameboy')
+  if (!found) throw new Error('SameBoy core missing')
+  const sameboy = found.module
+
+  /** The red value of column 80 in each row. */
+  function rows(core: WasmCore): number[] {
+    const frame = core.frameBuffer()
+    return Array.from({ length: SCREEN_HEIGHT }, (_, y) => frame[(y * SCREEN_WIDTH + 80) * 4] ?? 0)
+  }
+
+  /** Each frame's rows (see rows()) going from white to light gray (pressing A). */
+  async function fadeToLightGray(blending: boolean): Promise<number[][]> {
+    const core = await WasmCore.create('sameboy', sameboy, { sampleRate: SAMPLE_RATE })
+    core.setFrameBlending(blending)
+    core.loadRom(makeTestRom())
+    core.advance(STARTUP_SECONDS)
+    core.setButtons(BUTTON_BITS.a)
+    const frames: number[][] = []
+    for (let i = 0; i < 5; i++) {
+      expect(core.advance(FRAME_SECONDS)).toBe(1)
+      frames.push(rows(core))
+    }
+    return frames
+  }
+
+  it('is supported by SameBoy only', async () => {
+    for (const { id, module } of CORES) {
+      const core = await WasmCore.create(id, module, { sampleRate: SAMPLE_RATE })
+      expect(core.supportsFrameBlending).toBe(id === 'sameboy')
+    }
+  })
+
+  it('mixes in the previous frame, a third or two thirds on alternate rows', async () => {
+    const white = 255
+    const [lightGray] = (await fadeToLightGray(false)).at(-1) ?? []
+    if (lightGray === undefined) throw new Error('No frame')
+    const values = (frame: number[] | undefined) => [...new Set(frame)].sort((a, b) => a - b)
+
+    // In linear light (gamma 2.2), as SameBoy's shader does it.
+    const mix = (previousShare: number) => {
+      const linear = (value: number) => (value / 255) ** 2.2
+      const mixed = linear(lightGray) * (1 - previousShare) + linear(white) * previousShare
+      return Math.round(mixed ** (1 / 2.2) * 255)
+    }
+    const frames = await fadeToLightGray(true)
+    // The first frame wholly after the change (the one before is split).
+    const blended = frames.find((frame) => values(frame).length === 2)
+    expect(values(blended)).toEqual([mix(1 / 3), mix(2 / 3)])
+    // Alternate rows take a third and two thirds.
+    const [even, odd] = blended ?? []
+    if (even === undefined || odd === undefined) throw new Error('No frame')
+    expect(blended?.every((value, y) => value === (y % 2 ? odd : even))).toBe(true)
+    expect(even).not.toBe(odd)
+    // Then it settles.
+    expect(values(frames.at(-1))).toEqual([lightGray])
+  })
+
+  it('shows frames as they are when off', async () => {
+    const frames = await fadeToLightGray(false)
+    for (const frame of frames.slice(-3)) expect(new Set(frame).size).toBe(1)
   })
 })
