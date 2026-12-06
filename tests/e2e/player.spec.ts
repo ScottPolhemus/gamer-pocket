@@ -361,20 +361,29 @@ test('menus work with the keyboard', async ({ page }) => {
   await page.keyboard.press('KeyX')
   await expect(screen(page)).toHaveAttribute('data-status', 'ready')
 
-  // Shift+Tab back to Back (past the colours and Mute); Space presses it.
-  await page.keyboard.press('Shift+Tab')
-  await page.keyboard.press('Shift+Tab')
-  await page.keyboard.press('Shift+Tab')
+  // Escape goes to Back, as B does.
   const back = page.getByRole('button', { name: 'Back' })
+  await page.keyboard.press('Escape')
   await expect(back).toBeFocused()
   // Left and right keep to the header row, past the nearer colours below.
   await page.keyboard.press('ArrowRight')
   await expect(page.getByRole('button', { name: 'Mute' })).toBeFocused()
   await page.keyboard.press('ArrowLeft')
   await expect(back).toBeFocused()
-  await page.keyboard.press('Space')
-  await expect(page.getByRole('button', { name: 'GPTEST' })).toBeFocused()
+  // Shift+Tab and Tab move in order (past the colours and Mute).
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('radio', { name: 'Pink' })).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press('Shift+Tab')
+  await expect(back).toBeFocused()
 
+  // Space presses Back; focus returns to the button that opened Settings.
+  await page.keyboard.press('Space')
+  await expect(settings).toBeFocused()
+
+  await page.keyboard.press('ArrowDown')
+  await expect(page.getByRole('button', { name: 'GPTEST' })).toBeFocused()
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('ArrowDown')
   await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeFocused()

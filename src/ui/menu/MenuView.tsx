@@ -3,6 +3,7 @@ import { useId, useRef, type ReactNode } from 'react'
 import { settingsStore, useSettings } from '../../settings/settings.ts'
 import { Icon, type IconName } from '../Icon.tsx'
 import { usePlayerServices, usePlayerState } from '../PlayerContext.ts'
+import type { MenuTarget } from './AppMenu.tsx'
 import styles from './Menu.module.css'
 
 /**
@@ -30,7 +31,7 @@ export function MenuView({
   return (
     <section className={styles.view} aria-label={title}>
       <header className={onBack ? styles.headerWithBack : styles.header}>
-        {onBack && <IconButton icon="back" label="Back" onClick={onBack} />}
+        {onBack && <IconButton icon="back" label="Back" back onClick={onBack} />}
         <div className={styles.titles}>
           <h2 className={styles.heading}>{title}</h2>
           {subtitle && <p className={styles.subheading}>{subtitle}</p>}
@@ -61,11 +62,17 @@ export function IconButton({
   icon,
   label,
   pressed,
+  opens,
+  back,
   onClick,
 }: {
   icon: IconName
   label: string
   pressed?: boolean
+  /** The menu it opens; going back there focuses it again (see MenuTarget). */
+  opens?: MenuTarget
+  /** The view's Back button, which B (and Escape) go to. */
+  back?: boolean
   onClick: () => void
 }) {
   return (
@@ -75,6 +82,8 @@ export function IconButton({
       aria-label={label}
       aria-pressed={pressed}
       title={label}
+      data-opens={opens}
+      data-nav-back={back ? true : undefined}
       onClick={onClick}
     >
       <Icon name={icon} />
@@ -101,16 +110,19 @@ export function Tile({
   icon,
   label,
   value,
+  opens,
   onClick,
 }: {
   icon: IconName
   label: string
   /** Shown after the label, e.g. the current choice. */
   value?: string
+  /** The menu it opens; going back there focuses it again (see MenuTarget). */
+  opens?: MenuTarget
   onClick: () => void
 }) {
   return (
-    <button type="button" className={styles.tile} onClick={onClick}>
+    <button type="button" className={styles.tile} data-opens={opens} onClick={onClick}>
       <Icon name={icon} />
       <span>
         {label}

@@ -32,11 +32,11 @@ const isRadio = (element: Element): element is HTMLInputElement =>
   element instanceof HTMLInputElement && element.type === 'radio'
 
 /**
- * Where focus starts in a view: its marked default (the pause menu's
- * Resume), else the selected game, else the first control in its body
- * (for a choice, the chosen option), else its first control (Back).
+ * A view's home control: its marked default (the pause menu's Resume),
+ * else the selected game, else the first control in its body (for a
+ * choice, the chosen option), else its first control (Back).
  */
-function defaultFocus(menu: HTMLElement): HTMLElement | null {
+function homeFocus(menu: HTMLElement): HTMLElement | null {
   const all = focusables(menu)
   return (
     all.find((element) => element.matches('[data-nav-default]')) ??
@@ -47,6 +47,32 @@ function defaultFocus(menu: HTMLElement): HTMLElement | null {
     all[0] ??
     null
   )
+}
+
+/**
+ * Where focus starts in a view: after going back, the button that opened
+ * the menu just left (see MenuTarget); otherwise its home control.
+ */
+function defaultFocus(menu: HTMLElement): HTMLElement | null {
+  const returnFrom = menu.dataset.returnFrom
+  const opener = returnFrom
+    ? focusables(menu).find((element) => element.dataset.opens === returnFrom)
+    : undefined
+  return opener ?? homeFocus(menu)
+}
+
+/**
+ * B (or Escape) from `from`: to the view's Back button, then through it;
+ * in a view without one, to its home control (which it doesn't press).
+ */
+function goBack(menu: HTMLElement, from: HTMLElement | null): void {
+  const back = focusables(menu).find((element) => element.matches('[data-nav-back]'))
+  if (back && back === from) {
+    back.click()
+    return
+  }
+  const target = back ?? homeFocus(menu)
+  if (target && target !== from) focus(target)
 }
 
 function focus(element: HTMLElement): void {
@@ -70,13 +96,15 @@ function move(menu: HTMLElement, from: HTMLElement, direction: Direction): boole
  *
  * Joypad: the first press of any button shows a focus ring; the D-pad then
  * moves it to the nearest control in that direction, and A clicks it on
- * release (so A isn't still held when a game resumes). B, Start and Select
- * do nothing else.
+ * release (so A isn't still held when a game resumes). B, on release, goes
+ * back: to the view's Back button, then through it, or where there's none
+ * (the pause menu), to the home control (Resume) without pressing it.
+ * Start and Select do nothing else.
  *
  * Keyboard: keys aren't mapped to the joypad while a menu shows, so Tab,
  * Shift+Tab, Enter and Space work as usual (Enter also turns a switch
  * over), and arrow keys within a choice change it. Elsewhere arrow keys
- * move focus like the D-pad.
+ * move focus like the D-pad, and Escape goes back like B.
  *
  * Returns whether joypad navigation is showing its focus ring, and handlers
  * for the menu element.
@@ -168,8 +196,9 @@ export function useMenuNavigation(menuRef: RefObject<HTMLElement | null>) {
       }
 
       for (const button of up) {
-        if (!armed.delete(button) || button !== 'a' || !activeRef.current) continue
-        current()?.click()
+        if (!armed.delete(button) || !activeRef.current) continue
+        if (button === 'a') current()?.click()
+        else if (button === 'b') goBack(menu, current())
       }
     }
 
@@ -190,6 +219,11 @@ export function useMenuNavigation(menuRef: RefObject<HTMLElement | null>) {
     onKeyDown: (event: KeyboardEvent) => {
       // The keyboard shows its own focus ring (:focus-visible).
       hideRing()
+      if (event.key === 'Escape' && menuRef.current) {
+        event.preventDefault()
+        goBack(menuRef.current, event.target instanceof HTMLElement ? event.target : null)
+        return
+      }
       // Enter turns a switch over, as Space does.
       if (event.key === 'Enter' && event.target instanceof HTMLInputElement) {
         if (event.target.type === 'checkbox') {

@@ -121,6 +121,8 @@ async function tapPad(page: Page, index: number): Promise<void> {
 
 test('a gamepad navigates the menus', async ({ page }) => {
   const UP = 12
+  const DOWN = 13
+  const LEFT = 14
   const RIGHT = 15
   const A = 1
   const B = 0
@@ -128,17 +130,17 @@ test('a gamepad navigates the menus', async ({ page }) => {
   await startGame(page)
   await tapScreen(page)
   await expect(screen(page)).toHaveAttribute('data-status', 'paused')
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
 
   // The first press only shows the focus, on Resume.
-  const resume = page.getByRole('button', { name: 'Resume' })
   await tapPad(page, UP)
-  await expect(resume).toBeFocused()
+  await expect(button('Resume')).toBeFocused()
 
   // The D-pad moves it; A clicks.
   await tapPad(page, UP)
-  await expect(page.getByRole('button', { name: 'Manage Save' })).toBeFocused()
+  await expect(button('Manage Save')).toBeFocused()
   await tapPad(page, UP)
-  await expect(page.getByRole('button', { name: 'Settings' })).toBeFocused()
+  await expect(button('Settings')).toBeFocused()
   await tapPad(page, A)
   await expect(page.getByRole('radio', { name: 'Purple' })).toBeFocused()
   await tapPad(page, RIGHT)
@@ -146,15 +148,44 @@ test('a gamepad navigates the menus', async ({ page }) => {
   await tapPad(page, A)
   await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(255, 20, 147)')
 
-  // B does nothing.
+  // B goes to Back, then back, to the button that opened the menu.
   await tapPad(page, B)
+  await expect(button('Back')).toBeFocused()
   await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible()
+  await tapPad(page, B)
+  await expect(page.getByRole('heading', { name: 'GPTEST' })).toBeVisible()
+  await expect(button('Settings')).toBeFocused()
 
-  // Back to the pause menu, then resume: A isn't held as the game starts.
-  await tapPad(page, UP)
-  await expect(page.getByRole('button', { name: 'Back' })).toBeFocused()
+  // A on Back goes back the same way.
+  await tapPad(page, DOWN)
+  await expect(button('Change Game')).toBeFocused()
+  await tapPad(page, LEFT)
+  await expect(button('Manage Save')).toBeFocused()
   await tapPad(page, A)
-  await expect(resume).toBeFocused()
+  await expect(page.getByRole('heading', { name: 'GPTEST.sav' })).toBeVisible()
+  await tapPad(page, B)
+  await expect(button('Back')).toBeFocused()
+  await tapPad(page, A)
+  await expect(button('Manage Save')).toBeFocused()
+
+  // The library's Back returns to the pause menu, on Change Game.
+  await tapPad(page, RIGHT)
+  await expect(button('Change Game')).toBeFocused()
+  await tapPad(page, A)
+  await expect(page.getByRole('heading', { name: 'Games' })).toBeVisible()
+  await tapPad(page, B)
+  await expect(button('Back')).toBeFocused()
+  await tapPad(page, B)
+  await expect(page.getByRole('heading', { name: 'GPTEST' })).toBeVisible()
+  await expect(button('Change Game')).toBeFocused()
+
+  // On the pause menu, B goes to Resume but doesn't press it; A does, and
+  // isn't held as the game starts.
+  await tapPad(page, B)
+  await expect(button('Resume')).toBeFocused()
+  await tapPad(page, B)
+  await expect(button('Resume')).toBeFocused()
+  await expect(screen(page)).toHaveAttribute('data-status', 'paused')
   await tapPad(page, A)
   await expect(screen(page)).toHaveAttribute('data-status', 'running')
   await expectShade(page, SHADES.white)

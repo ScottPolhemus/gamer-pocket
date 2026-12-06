@@ -22,6 +22,7 @@ export function PauseMenu({ onNavigate }: { onNavigate: (page: MenuPage) => void
           <IconButton
             icon="settings"
             label="Settings"
+            opens="settings"
             onClick={() => {
               onNavigate('settings')
             }}
@@ -47,12 +48,18 @@ export function PauseMenu({ onNavigate }: { onNavigate: (page: MenuPage) => void
           <Tile
             icon="save"
             label="Manage Save"
+            opens="save"
             onClick={() => {
               onNavigate('save')
             }}
           />
         )}
-        <Tile icon="cartridge" label="Change Game" onClick={() => void controller.changeGame()} />
+        <Tile
+          icon="cartridge"
+          label="Change Game"
+          opens="library"
+          onClick={() => void controller.changeGame()}
+        />
         {sensor === 'camera' && (
           // Cycles through the cameras; the camera is off until play resumes.
           <Tile
@@ -68,6 +75,7 @@ export function PauseMenu({ onNavigate }: { onNavigate: (page: MenuPage) => void
           <Tile
             icon="print"
             label="Printouts"
+            opens="printouts"
             value={String(printouts)}
             onClick={() => {
               onNavigate('printouts')

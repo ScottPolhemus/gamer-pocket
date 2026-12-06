@@ -36,6 +36,7 @@ export function SaveMenu({
           <IconButton
             icon="settings"
             label="Settings"
+            opens="settings"
             onClick={() => {
               onNavigate('settings')
             }}

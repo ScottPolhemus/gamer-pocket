@@ -86,7 +86,8 @@ hidden in builds with binjgb.
 In the menus, keys work as they do on any web page instead: Tab and
 Shift+Tab move between controls, Enter or Space presses one (or turns an
 Off/On switch over), and the arrow keys move to the nearest control that
-way (among the colours, left and right change it). Switches also turn over
+way (among the colours, left and right change it). Escape goes back as the
+controller's B button does (see below). Switches also turn over
 with a tap anywhere on them, or a swipe: right for on, left for off.
 
 ### Gamepads
@@ -111,8 +112,10 @@ Boy's own:
 The on-screen controls and gamepads also work the menus. The first press of
 any button shows a glowing blue focus ring; the D-pad moves it to the
 nearest control in that direction (hold to repeat), and A presses that
-control when released. B, Start and Select do nothing in the menus.
-Touching or clicking the menu hides the ring again. Browsers don't count a
+control when released. B goes back: first to the menu's Back button, then
+through it, landing on the button that opened the menu you left. On the
+pause menu, which has no Back button, B goes to Resume but never presses
+it. Start and Select do nothing in the menus. Touching or clicking the menu hides the ring again. Browsers don't count a
 gamepad press as a user gesture, so a few actions still need a tap or click:
 choosing a file (Add ROM File, Import Save File) and sharing a printout.
 
