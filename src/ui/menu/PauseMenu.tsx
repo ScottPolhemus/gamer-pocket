@@ -14,11 +14,17 @@ export function PauseMenu({ onNavigate }: { onNavigate: (page: MenuPage) => void
   const nextCamera = CAMERA_SOURCES[(cameraIndex + 1) % CAMERA_SOURCES.length] ?? CAMERA_SOURCES[0]
 
   return (
-    <MenuView title={game?.title ?? 'Paused'} subtitle="Paused" actions={<MuteButton />}>
-      <button type="button" className={styles.primary} onClick={() => void controller.resume()}>
-        <Icon name="play" />
-        Resume
-      </button>
+    <MenuView
+      title={game?.title ?? 'Paused'}
+      subtitle="Paused"
+      actions={<MuteButton />}
+      footer={
+        <button type="button" className={styles.primary} onClick={() => void controller.resume()}>
+          <Icon name="play" />
+          Resume
+        </button>
+      }
+    >
       <div className={styles.tiles}>
         <Tile icon="restart" label="Restart" onClick={() => void controller.restart()} />
         {game && (

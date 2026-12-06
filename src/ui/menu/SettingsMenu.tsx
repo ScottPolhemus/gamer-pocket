@@ -33,7 +33,7 @@ export function SettingsMenu({ onBack }: { onBack: () => void }) {
                   settingsStore.update({ color: value })
                 }}
               />
-              <span style={{ background: value }} />
+              <span style={{ backgroundColor: value }} />
             </label>
           ))}
         </div>

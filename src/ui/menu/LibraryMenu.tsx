@@ -79,7 +79,7 @@ export function LibraryMenu({ onNavigate }: { onNavigate: (page: MenuPage) => vo
               >
                 <span
                   className={styles.cartridge}
-                  style={{ background: `hsl(${String(cartridgeHue(id))} 60% 70%)` }}
+                  style={{ backgroundColor: `hsl(${String(cartridgeHue(id))} 60% 70%)` }}
                 />
                 <span className={styles.rowLabel}>{title}</span>
               </button>
