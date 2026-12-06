@@ -3,15 +3,16 @@
  * emulator worker through a MessagePort, via a ring buffer.
  *
  * The emulator runs on the display's clock, not the audio hardware's (and
- * up to 0.6% fast when locked to the display: see FramePacer), and produces
- * samples while the audio context is still starting, so the buffer level
- * would otherwise settle wherever it happened to start, and drift. Latency
- * is held near TARGET_SECONDS by playing slightly fast or slow (at most
- * MAX_SKEW, 17 cents), and the backlog is dropped when
- * the context starts running (see GbAudioMessage). Playback re-primes after
- * an underrun to avoid crackling.
+ * up to 0.6% fast when locked to the display: see FramePacer), so the
+ * buffer level would drift; latency is held near TARGET_SECONDS by playing
+ * slightly fast or slow (at most MAX_SKEW, 17 cents). The emulator also
+ * keeps producing while playback is stalled: while the audio context
+ * starts, which on iOS can be long after it reports that it's running, or
+ * while it's interrupted. Audio that piled up meanwhile is dropped when
+ * playback resumes, rather than delaying all later sound. Playback
+ * re-primes after an underrun to avoid crackling.
  */
-import type { GbAudioMessage } from './protocol.ts'
+import type { AudioStreamMessage, GbAudioMessage } from './protocol.ts'
 
 const PROCESSOR_NAME = 'gb-audio'
 
@@ -40,23 +41,23 @@ class GbAudioProcessor extends AudioWorkletProcessor {
   /** Smoothed `available`. */
   private level = this.target
   private primed = false
+  /** Frames received since the last render quantum, and when that was. */
+  private received = 0
+  private lastRender = 0
 
   constructor() {
     super()
     this.port.onmessage = (event: MessageEvent<GbAudioMessage>) => {
-      const message = event.data
-      if (message.type === 'port') {
-        message.port.onmessage = (e: MessageEvent<Float32Array>) => {
-          this.push(e.data)
-        }
-      } else {
-        this.skipTo(this.target)
+      event.data.port.onmessage = (e: MessageEvent<AudioStreamMessage>) => {
+        if (e.data === 'clear') this.skipTo(0)
+        else this.push(e.data)
       }
     }
   }
 
   private push(samples: Float32Array): void {
     const count = samples.length / 2
+    this.received += count
     for (let i = 0; i < count; i++) {
       const index = ((this.readIndex + this.available) % this.frames) * 2
       this.ring[index] = samples[i * 2] ?? 0
@@ -82,6 +83,15 @@ class GbAudioProcessor extends AudioWorkletProcessor {
   process(_inputs: Float32Array[][], outputs: Float32Array[][]): boolean {
     const [left, right] = outputs[0] ?? []
     if (!left || !right) return true
+
+    // Playback was stalled if rendering stopped while audio kept coming
+    // (a long gap alone can be the hardware's buffering; lots of audio
+    // alone, a display refresh the emulator missed).
+    const now = Date.now()
+    const gap = now - this.lastRender
+    this.lastRender = now
+    if (gap > TARGET_SECONDS * 1000 && this.received > this.target) this.skipTo(this.target)
+    this.received = 0
 
     if (!this.primed) {
       if (this.available < sampleRate * PRIME_SECONDS) {
