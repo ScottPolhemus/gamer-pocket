@@ -58,15 +58,17 @@
     margin-bottom: 9px;
   }
 
-  /* In the A/B column, level with the top of the LCD (inside the screen's
-     8px top bezel, see Screen.module.css) and centred over A/B. */
+  /* In the A/B column, below A/B: centred on the screen's 32px bottom bezel,
+     in line with its title (see Screen.module.css), with the gap between
+     Select and Start under the midpoint between A and B. */
   @media (max-height: 500px) and (min-width: 667px) {
     grid-column: 3;
     grid-row: 2;
-    align-self: start;
+    align-self: end;
     justify-self: center;
     width: auto;
-    margin: 8px 0 0;
+    /* (32px bezel - 15px pill) / 2 */
+    margin: 0 0 8.5px;
   }
 }
 
